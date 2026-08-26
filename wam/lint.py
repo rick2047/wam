@@ -202,6 +202,7 @@ def _first_ring_bone(mesh, v0):
 def lint(model, bones, mesh):
     warnings = list(getattr(model, "warnings", []))
     parse_infos = list(getattr(model, "infos", []))
+    parse_infos += list(getattr(mesh, "infos", []))
     warnings += list(getattr(mesh, "warnings", []))
     infos = []
     V, T, M = mesh.arrays()
@@ -565,7 +566,11 @@ def lint(model, bones, mesh):
     # and is the foot lifting enough for slide() to mean anything?
     for anim in getattr(model, "anims", ()):
         chans = anim.get("channels") or []
-        if not chans:
+        # Foot-lift/plant diagnostics are a gait diagnostic. `mirrorphase` is
+        # WAM's explicit alternating-gait idiom; an idle, strike or taunt is
+        # expected to keep the same foot planted and must not be judged as a
+        # failed walk cycle.
+        if not chans or anim.get("mirrorphase") is None:
             continue
         border = list(bones.values())
         ground_key = min(mesh.part_ranges,

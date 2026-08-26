@@ -55,8 +55,36 @@ model interactively (orbit, wireframe, skeleton, animation playback).
 ```
 model tauren
   height 2.6          # meters
-  style chunky        # chunky=8-sided lofts, smooth=12, fine=16
+  style chunky        # named compiler style
 ```
+
+`style` is deliberately just a name in the language; the parser does not have
+an enum or style-specific grammar. The compiler resolves that name through the
+style registry. The original built-ins remain exactly what they were:
+`chunky` defaults cross-sections to 8 sides, `smooth` to 12, and `fine` to 16.
+An unregistered name keeps the historical 8-side generator fallback.
+
+A registered style may also carry **declarative constraints** without adding
+new WAM syntax. Constraints are classified by the information they need:
+
+- **authored** — source decisions such as an explicit `sides=` or `len=`;
+- **solved** — values that only exist after the skeleton solves, such as a
+  bone whose length comes from `to=`;
+- **built** — measurements that genuinely require the surface, using the same
+  expression vocabulary as the `checks` section.
+
+The universal enforcement boundary is `mesh.build`. Before it allocates any
+vertices it runs both authored and solved constraints against the parsed model
+and solved bones. This keeps the parser and skeleton solver style-agnostic while
+still making forbidden geometry impossible to generate. Built constraints may
+need a temporary in-memory mesh to measure a silhouette, but that mesh is
+rejected before `mesh.build` returns, so render/export never receives an
+invalid style result.
+
+`cute` is one built-in example: it uses the same style registry as
+`chunky`/`smooth`/`fine`, adding compact conventional biped lengths and
+head/torso proportion checks. The compiler has no `if style == "cute"` branch;
+adding another style is a registry change, not a DSL change.
 
 ### `girth` and `reach` — proportional rescaling
 
@@ -960,6 +988,11 @@ animations
   preview strip via CPU skinning.
 
 ## `checks` — the model's own regression suite
+
+The check evaluator is also the compiler's reusable measurement engine. Named
+style specifications can supply compiler-owned constraints that use this same
+vocabulary at authored, solved, or built stages; those are not written into the
+`.wam` file and do not change the `checks` grammar below.
 
 Proportion, clearance, rig quality, and animation coverage are exactly the
 properties that get verified once, by eye, and never re-verified after the
