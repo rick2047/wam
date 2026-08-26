@@ -15,6 +15,7 @@ import sys
 TESTS = (
     "test_near_plane.py",
     "test_mirror.py",
+    "test_styles.py",
     "test_cinematic.py",
     "test_acceptance_cine.py",
     "test_emissive.py",

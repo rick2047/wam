@@ -10,8 +10,8 @@ import numpy as np
 from .parser import WamError
 from .skeleton import (BASE_DIRS, bone_relative_dir, resolve_dir, rot_axis, chain_bones,
                        resolve_bone_ref, rot_x, rot_y, rot_z, Bone)
+from . import styles as wstyles
 
-STYLE_SIDES = {"chunky": 8, "smooth": 12, "fine": 16}
 SHAPE_EXP = {"round": 2.0, "squarish": 3.0, "box": 6.0}
 
 
@@ -27,6 +27,7 @@ class MeshOut:
         self._mat_index = {}
         self.part_ranges = {}  # part name -> (vstart, vend)
         self.warnings = []
+        self.infos = []        # compiler-owned measurements (e.g. style checks)
         self.uvs = []          # per-vertex chart-local (u, v), parallel to verts
         # glTF materials are single-sided by default. Parts may opt a material
         # into double-sided rendering with the `double_sided` flag, intended
@@ -1020,7 +1021,7 @@ def _shape_resolver(model, part, n_sides):
 
 
 def build_loft(out, model, bones, part, suffix="", reflect=False):
-    n_sides = int(part.get("sides", STYLE_SIDES.get(model.style, 8)))
+    n_sides = int(part.get("sides", wstyles.default(model.style, "sides", 8)))
     profiles = getattr(model, "profiles", {}) or {}
 
     def shape_of(name, fallback_exp, fallback_unit):
@@ -1249,7 +1250,8 @@ def build_loft(out, model, bones, part, suffix="", reflect=False):
 
 
 def build_sweep(out, model, bones, part, suffix="", reflect=False):
-    n_sides = max(6, int(part.get("sides", STYLE_SIDES.get(model.style, 8)) - 2))
+    n_sides = max(6, int(part.get("sides",
+                                      wstyles.default(model.style, "sides", 8)) - 2))
     sweep_exp, sweep_unit = _shape_resolver(model, part, n_sides)(part.get("shape"))
     base_mat = part.get("material") or "default"
     mat = out.material(base_mat, mat_rgb(model, base_mat))
@@ -1927,6 +1929,19 @@ def _lay_against(out, part, key, suffix, reflect):
 
 
 def build(model, bones):
+    # The mesh boundary is the one place every WAM compilation path crosses.
+    # Run all constraints that can be answered without vertices before we
+    # allocate a MeshOut, so parser/skeleton stay style-agnostic and invalid
+    # geometry is impossible to generate.  `authored` examines the parsed
+    # model; `solved` may additionally inspect relational bone lengths.
+    from . import checks as wchecks
+    spec = wstyles.resolve(model.style)
+    for stage in ("authored", "solved"):
+        failures, _ = wchecks.run_style_constraints(
+            spec, stage, model, bones=bones)
+        if failures:
+            raise WamError(failures[0])
+
     out = MeshOut()
     builders = {"loft": build_loft, "sweep": build_sweep,
                 "attach": build_attach, "web": build_web}
@@ -2012,4 +2027,16 @@ def build(model, bones):
                              part["name"] + (".r" if reflect else suffix),
                              suffix, reflect)
     finalize_group()
+
+    # Built-surface constraints are the final style gate.  They necessarily
+    # need an in-memory mesh (head-heights, width ratios, etc.) but they run
+    # before this function returns, so no renderer/exporter can receive a
+    # style-invalid mesh.  The evaluator is generic; this module only asks the
+    # active StyleSpec for its constraints.
+    from . import checks as wchecks
+    failures, measurements = wchecks.run_style_constraints(
+        wstyles.resolve(model.style), "built", model, bones=bones, mesh=out)
+    if failures:
+        raise WamError(failures[0])
+    out.infos.extend(measurements)
     return out

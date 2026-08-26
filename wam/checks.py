@@ -462,17 +462,31 @@ def _dist_to_surface(p, A, B, C):
 
 
 class Env:
-    """Everything a check expression can name, bound to one compiled model."""
+    """Everything a check expression can name, bound to one compiled model.
 
-    def __init__(self, model, bones, mesh, V):
+    ``aliases`` is intentionally a check-engine feature rather than a style
+    special case.  A caller may say that the symbolic check name ``head`` can
+    resolve to either ``head`` or ``skull`` while the authored WAM remains
+    unchanged.  Model checks pass no aliases and retain their exact-name
+    semantics.
+    """
+
+    def __init__(self, model, bones, mesh, V, aliases=None):
         self.model = model
         self.bones = bones
         self.mesh = mesh
         self.V = V
         self.T = mesh.arrays()[1]
         self.ranges = mesh.part_ranges
+        self.aliases = {str(k): tuple(v) for k, v in (aliases or {}).items()}
         self._posed = {}
         self._edges = {}
+
+    def candidates(self, name):
+        """Exact name first, then any caller-supplied semantic aliases."""
+        out = [name]
+        out.extend(x for x in self.aliases.get(name, ()) if x not in out)
+        return out
 
     # ---- resolution -----------------------------------------------------
 
@@ -482,22 +496,25 @@ class Env:
             if name.endswith("." + suffix):
                 name, want = name[:-len(suffix) - 1], suffix
                 break
-        b = self.bones.get(name) or self.bones.get(name + ".l")
-        if b is None:
-            raise CheckError("no bone named %r" % name)
-        return b, want
+        for candidate in self.candidates(name):
+            b = self.bones.get(candidate) or self.bones.get(candidate + ".l")
+            if b is not None:
+                return b, want
+        raise CheckError("no bone named %r" % name)
 
     def is_bone(self, name):
         base = name
         if name.rsplit(".", 1)[-1] in ("head", "tail", "mid"):
             base = name.rsplit(".", 1)[0]
-        return bool(self.bones.get(base) or self.bones.get(base + ".l"))
+        return any(self.bones.get(candidate) or self.bones.get(candidate + ".l")
+                   for candidate in self.candidates(base))
 
     def part_range(self, ref):
         name = _name_of(ref)
-        for key in (name, name + ".l"):
-            if key in self.ranges:
-                return self.ranges[key]
+        for candidate in self.candidates(name):
+            for key in (candidate, candidate + ".l"):
+                if key in self.ranges:
+                    return self.ranges[key]
         raise CheckError("no part named %r" % name)
 
     def part_verts(self, ref):
@@ -517,10 +534,12 @@ class Env:
             b, want = self.bone(ref)
             return {"head": b.head, "tail": b.tail,
                     "mid": (b.head + b.tail) / 2.0}[want]
-        for key in (name, name + ".l"):
-            if key in self.ranges:
-                chunk = self.part_verts(ref)
-                return (chunk.min(axis=0) + chunk.max(axis=0)) / 2.0
+        try:
+            chunk = self.part_verts(ref)
+        except CheckError:
+            pass
+        else:
+            return (chunk.min(axis=0) + chunk.max(axis=0)) / 2.0
         raise CheckError("%r is not a marker, a bone or a part" % name)
 
     def direction(self, ref):
@@ -1305,13 +1324,15 @@ def _eval_node(node, scalars, funcs):
     raise CheckError("unsupported expression")
 
 
-def namespace(model, bones, mesh, V):
+def namespace(model, bones, mesh, V, aliases=None):
     """(env, scalars, funcs, noclip) for one compiled model.
 
     Exposed so a `.wamset` `every` block can run ordinary model-level checks
     inside each member's own namespace, rather than re-implementing one.
+    ``aliases`` is optional and used by compiler-owned constraint bundles such
+    as styles; authored model checks continue to resolve literal names only.
     """
-    env = Env(model, bones, mesh, V)
+    env = Env(model, bones, mesh, V, aliases=aliases)
     funcs = build_functions(env)
     scalars = build_scalars(env, funcs)
     return env, scalars, funcs, (lambda spec: run_noclip(env, spec, funcs))
@@ -1334,6 +1355,10 @@ def run_checks(checks, scalars, funcs, noclip=None):
     """
     failures, measurements = [], []
 
+    def loc(c):
+        line_no = c.get("line_no")
+        return "line %d: " % line_no if line_no else ""
+
     def value_of(expr):
         tree = ast.parse(expr, mode="eval")
         return _number(_eval_node(tree, scalars, funcs))
@@ -1349,15 +1374,14 @@ def run_checks(checks, scalars, funcs, noclip=None):
     for c in checks:
         if c["kind"] == "noclip":
             if noclip is None:
-                failures.append("line %d: noclip only applies within a model"
-                                % c["line_no"])
+                failures.append(loc(c) + "noclip only applies within a model")
                 continue
             try:
                 fails, notes = noclip(c)
             except CheckError as e:
-                failures.append("line %d: noclip — %s" % (c["line_no"], e))
+                failures.append(loc(c) + "noclip — %s" % e)
                 continue
-            failures.extend("line %d: %s" % (c["line_no"], f) for f in fails)
+            failures.extend(loc(c) + f for f in fails)
             measurements.extend(notes)
             continue
         try:
@@ -1369,11 +1393,10 @@ def run_checks(checks, scalars, funcs, noclip=None):
                     bound = value_of(c["val"])
                     tol = value_of(c["tol"]) if c["op"] == "==" else 0.0
         except CheckError as e:
-            failures.append("line %d: %s — %s" % (c["line_no"], c["expr"], e))
+            failures.append(loc(c) + "%s — %s" % (c["expr"], e))
             continue
         except SyntaxError:
-            failures.append("line %d: %s — not a valid expression"
-                            % (c["line_no"], c["expr"]))
+            failures.append(loc(c) + "%s — not a valid expression" % c["expr"])
             continue
         if c["kind"] == "measure":
             measurements.append("%s = %.4f  (%s)" % (c["label"], value, c["expr"]))
@@ -1390,8 +1413,148 @@ def run_checks(checks, scalars, funcs, noclip=None):
                   "<=": value <= bound, ">=": value >= bound}[c["op"]]
             want = "%s %s" % (c["op"], shown(c["val"], bound))
         if not ok:
-            failures.append("line %d: %s = %.4f, expected %s"
-                            % (c["line_no"], c["expr"], value, want))
+            failures.append(loc(c) + "%s = %.4f, expected %s"
+                            % (c["expr"], value, want))
         else:
             measurements.append("%s = %.4f (%s, ok)" % (c["expr"], value, want))
+    return failures, measurements
+
+
+def _style_stage(constraint, stage):
+    stages = constraint.get("stages")
+    if stages is None:
+        stages = (constraint.get("stage", "built"),)
+    return stage in stages
+
+
+def _base_side_name(name):
+    """Strip WAM's conventional emitted mirror suffix for name matching."""
+    name = str(name)
+    return name[:-2] if name.endswith((".l", ".r")) else name
+
+
+def run_style_constraints(spec, stage, model, bones=None, mesh=None):
+    """Evaluate one :class:`styles.StyleSpec` at a compiler stage.
+
+    This is the generic constraint machinery.  It deliberately knows nothing
+    about individual named styles; the style registry supplies data
+    using three reusable constraint kinds:
+
+    ``part_value``
+        Check an authored part property before solving/building.  Missing
+        values may resolve through a named style default.
+    ``bone_length``
+        Check matching authored ``len=`` values and/or solved bone lengths.
+    ``check``
+        Run the normal checks expression language against a built model.
+
+    Returns ``(failures, measurements)``.  Stage owners decide whether a
+    failure is fatal; WAM's parser/solver/mesh pipeline treats style failures
+    as fatal so an invalid result cannot escape to an exporter.
+    """
+    failures, measurements = [], []
+    constraints = [c for c in getattr(spec, "constraints", ())
+                   if _style_stage(c, stage)]
+    if not constraints:
+        return failures, measurements
+
+    prefix = "style %r: " % getattr(spec, "name", getattr(model, "style", "?"))
+
+    for c in constraints:
+        kind = c.get("kind")
+        if kind == "part_value":
+            if stage != "authored":
+                failures.append(prefix + "part_value constraint is only valid at authored stage")
+                continue
+            prop = c["property"]
+            kinds = set(c.get("part_kinds") or ())
+            for part in getattr(model, "parts", ()):
+                if kinds and part.get("kind") not in kinds:
+                    continue
+                value = part.get(prop)
+                if value is None and c.get("default_key") is not None:
+                    value = spec.default(c["default_key"], None)
+                if value is None:
+                    continue
+                value = float(value)
+                lo, hi = c.get("minimum"), c.get("maximum")
+                ok = ((lo is None or value >= float(lo)) and
+                      (hi is None or value <= float(hi)))
+                if ok:
+                    continue
+                want = []
+                if lo is not None:
+                    want.append(">= %g" % float(lo))
+                if hi is not None:
+                    want.append("<= %g" % float(hi))
+                where = (" at line %d" % part["line_no"]
+                         if part.get("line_no") else "")
+                failures.append(
+                    prefix + "%s %r %s=%g%s, expected %s"
+                    % (part.get("kind", "part"), part.get("name", "?"), prop,
+                       value, where, " and ".join(want)))
+
+        elif kind == "bone_length":
+            names = set(c.get("names") or ())
+            lo, hi = float(c["minimum"]), float(c["maximum"])
+            if stage == "authored":
+                items = ((b.get("name", ""), b.get("len"), b.get("line_no"))
+                         for b in getattr(model, "bones", ()))
+            elif stage == "solved":
+                if bones is None:
+                    failures.append(prefix + "bone_length needs solved bones")
+                    continue
+                authored_lines = {b.get("name"): b.get("line_no")
+                                  for b in getattr(model, "bones", ())}
+                items = ((name, bone.len, authored_lines.get(_base_side_name(name)))
+                         for name, bone in bones.items())
+            else:
+                failures.append(prefix + "bone_length cannot run at %s stage" % stage)
+                continue
+            for name, raw, line_no in items:
+                if _base_side_name(name) not in names or raw is None:
+                    continue
+                value = float(raw)
+                if lo <= value <= hi:
+                    continue
+                where = " at line %d" % line_no if line_no else ""
+                failures.append(
+                    prefix + "bone %r len=%g%s, expected %g..%g"
+                    % (name, value, where, lo, hi))
+
+        elif kind == "check":
+            if stage != "built":
+                failures.append(prefix + "check constraint requires built geometry")
+                continue
+            if mesh is None or bones is None:
+                failures.append(prefix + "check constraint needs bones and mesh")
+                continue
+            V = mesh.arrays()[0]
+            _, scalars, funcs, noclip = namespace(
+                model, bones, mesh, V, aliases=getattr(spec, "aliases", None))
+            check = {k: v for k, v in c.items()
+                     if k in ("kind", "expr", "op", "lo", "hi", "val", "tol")}
+            check["kind"] = "assert"
+            f, m = run_checks([check], scalars, funcs, noclip=noclip)
+            failures.extend(prefix + x for x in f)
+            # Passing asserts already report the measured value.  Replace the
+            # raw expression with a stable human label when the style supplied
+            # one, while retaining the expression in parentheses for evidence.
+            if m:
+                label = c.get("label")
+                if label:
+                    try:
+                        tree = ast.parse(c["expr"], mode="eval")
+                        value = _number(_eval_node(tree, scalars, funcs))
+                        measurements.append(
+                            prefix + "%s = %.4f  (%s)"
+                            % (label, value, c["expr"]))
+                    except (CheckError, SyntaxError):
+                        measurements.extend(prefix + x for x in m)
+                else:
+                    measurements.extend(prefix + x for x in m)
+
+        else:
+            failures.append(prefix + "unknown constraint kind %r" % kind)
+
     return failures, measurements

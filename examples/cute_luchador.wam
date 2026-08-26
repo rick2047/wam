@@ -1,0 +1,87 @@
+model cute_luchador
+  height 1.60
+  style cute
+  shading smooth
+
+palette
+  skin    #c88963 rough=0.92
+  mask    #38a6b5 rough=0.88
+  accent  #f2b84b rough=0.86
+  trunks  #34495e rough=0.92
+  boot    #d96b5f rough=0.90
+  eye     #22242a rough=0.95
+  white   #f5efe4 rough=0.95
+
+skeleton
+  root pelvis at 0.360
+  bone spine parent=pelvis dir=up len=0.220
+  bone neck parent=spine dir=up len=0.035
+  bone head parent=neck dir=up len=0.180
+
+  mirror
+    bone upperarm parent=spine at=0.80 side=0.155 dir=down tilt=9 len=0.140 bend=pitch,tilt
+    bone forearm parent=upperarm dir=down tilt=-4 len=0.115 bend=pitch
+    bone hand parent=forearm dir=down len=0.060 bend=pitch,yaw
+    bone thigh parent=pelvis side=0.074 dir=down tilt=5 len=0.160 bend=pitch,yaw
+    bone shin parent=thigh dir=down tilt=-2 len=0.140 bend=-pitch
+    bone foot parent=shin dir=fwd len=0.082 bend=pitch,yaw
+  end
+
+parts
+  # Compact pear-shaped torso. The lower colour band is the ring gear.
+  loft torso bones=pelvis..spine material=skin sides=8
+    ring 0.00 w=0.245 d=0.190 material=trunks
+    ring 0.24 w=0.275 d=0.205 material=trunks
+    ring 0.36 w=0.285 d=0.210 material=skin
+    ring 0.76 w=0.295 d=0.205
+    ring 1.00 w=0.190 d=0.165
+    cap start=dome end=dome
+
+  # The profile's defining choice: one enormous rounded head.
+  loft head bones=head..head material=mask sides=8
+    ring 0.00 w=0.285 d=0.260
+    ring 0.45 w=0.335 d=0.300 material_arc=accent:35-60,accent:120-145
+    ring 0.78 w=0.320 d=0.285 material_arc=accent:35-60,accent:120-145
+    ring 1.00 w=0.245 d=0.225
+    cap start=dome end=dome
+
+  # Short, chunky arms with oversized hands built into the terminal ring.
+  mirror
+    loft arm bones=upperarm..hand material=skin sides=8
+      ring 0.00 w=0.100 d=0.095
+      ring 0.45 w=0.086 d=0.082
+      ring 0.78 w=0.078 d=0.075 material=white
+      ring 1.00 w=0.122 d=0.112 material=white
+      cap start=dome end=dome
+  end
+
+  # Short legs; the material change makes the lower half read as a single boot.
+  mirror
+    loft leg bones=thigh..shin material=skin sides=8
+      ring 0.00 w=0.125 d=0.115 material=trunks
+      ring 0.18 w=0.120 d=0.110 material=skin
+      ring 0.58 w=0.110 d=0.104
+      ring 0.72 w=0.118 d=0.112 material=boot
+      ring 1.00 w=0.130 d=0.118 material=boot
+      cap start=dome end=none
+  end
+
+  mirror
+    loft foot bones=foot..foot material=boot frame=up sides=8
+      ring 0.00 w=0.145 d=0.118
+      ring 0.48 w=0.165 d=0.125
+      ring 1.00 w=0.135 d=0.105
+      cap start=none end=dome
+  end
+
+  # Tiny eyes are the only facial geometry; the mask pattern is colour blocking.
+  attach eye_l bone=head kind=eye at=0.52 around=70 on=head inset=0.004 size=0.026 w=0.040 h=0.025 d=0.012 material=eye
+  attach eye_r bone=head kind=eye at=0.52 around=110 on=head inset=0.004 size=0.026 w=0.040 h=0.025 d=0.012 material=eye
+
+checks
+  assert height(head) / height in 0.30..0.44
+  assert width(head) / width(torso) in 0.95..1.45
+  assert bottom(foot.l) < 0.02
+  assert tris < 2500
+  measure head_ratio height(head) / height
+  measure head_to_torso width(head) / width(torso)
