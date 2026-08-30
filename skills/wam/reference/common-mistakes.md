@@ -449,7 +449,7 @@ Split into models when there is an actual reason in front of you:
 - the prop is carried and handed around — a weapon several characters use
 - the piece needs its own `checks` because it ships on its own
 
-Then the [WAM language reference](../reference/wam-language.md) has `set`,
+Then the [WAM language reference](wam-language.md) has `set`,
 `compose` and `graft`, and two things matter:
 **use conventional bone names** (`pelvis spine chest neck head`, `clavicle
 upperarm forearm hand`, `thigh shin foot`) because that is the contract that

@@ -13,5 +13,4 @@ do not recreate its workflow here.
   `wam/color.py`; new sRGB consumers encode only at their output edge.
 - Preserve historical `.gltf`, viewer HTML, and sheet outputs when changing
   render behavior.
-- Publish a generated model only with explicit user consent. For publishing
-  work, read [docs/policies/publishing.md](docs/policies/publishing.md) first.
+- Publish a generated model only with explicit user consent.

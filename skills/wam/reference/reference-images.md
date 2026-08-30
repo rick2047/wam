@@ -15,7 +15,7 @@ uv run wam-codex references \
 ```
 
 (Run this from the repository root after `uv sync --locked`; see the Quick
-start in [the README](../../README.md). On Windows use `` ` `` instead of `\` to
+start in [the README](../../../README.md). On Windows use `` ` `` instead of `\` to
 continue a line.)
 
 Read `references.json`, then inspect every image and every crop group. Prefix

@@ -29,21 +29,9 @@ Each compile writes a glTF, individual PNG views, a contact sheet, a
 self-contained `out/<name>.html` viewer. Inspect the individual views listed in
 the manifest; hand over the HTML viewer after review.
 
-## Documentation
-
-- [Documentation index](docs/README.md)
-- [WAM language, model sets, and zones](docs/reference/wam-language.md)
-- [Cinematic staging and camera reference](docs/reference/cinematic.md)
-- [Reference-image workflow](docs/guides/reference-images.md)
-- [Manual edit layers and viewer workflow](docs/guides/manual-edits.md)
-- [Common authoring mistakes](docs/guides/common-mistakes.md)
-- [Publishing and consent policy](docs/policies/publishing.md)
-
 ## Agents
 
-`AGENTS.md` routes WAM tasks to the repository skill. Codex uses
-`.agents/skills/wam/SKILL.md`; other hosts use `skills/wam/SKILL.md` as the
-canonical workflow.
+Agent users should load the canonical [WAM authoring workflow](skills/wam/SKILL.md).
 
 ## Project
 

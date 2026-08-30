@@ -6,21 +6,9 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 LINK = re.compile(r"\[[^]]+\]\(([^)]+)\)")
-DOCUMENTS = [
-    ROOT / name
-    for name in (
-        "README.md",
-        "AGENTS.md",
-        "SPEC.md",
-        "CINEMATIC_SPEC.md",
-        "README_IF_GIVEN_IMAGE.md",
-        "COMMON_MISTAKES_MUST_READ.md",
-        "PUBLISHING_MUST_READ.md",
-        "skills/wam/SKILL.md",
-        ".agents/skills/wam/SKILL.md",
-    )
-]
-DOCUMENTS.extend((ROOT / "docs").rglob("*.md"))
+DOCUMENTS = [ROOT / "README.md", ROOT / "AGENTS.md"]
+for directory in (ROOT / "skills/wam", ROOT / ".agents/skills/wam"):
+    DOCUMENTS.extend(sorted(directory.rglob("*.md")))
 
 
 def local_target(target: str) -> str:

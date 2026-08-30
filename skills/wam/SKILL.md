@@ -15,12 +15,12 @@ Read only the route material needed for the request before authoring.
 
 | Task | Load |
 | --- | --- |
-| Create or edit a `.wam` model | [WAM language reference](../../docs/reference/wam-language.md) and [common mistakes](../../docs/guides/common-mistakes.md) |
-| Work from one or more supplied images | [Reference-image guide](../../docs/guides/reference-images.md) |
-| Apply or review a `.wamedit.json` layer | [Manual edit layers](../../docs/guides/manual-edits.md) |
-| Compose a `.wamset` or author a zone | The matching sections of the [WAM language reference](../../docs/reference/wam-language.md) |
-| Stage a `.cine` sequence | [Cinematic reference](../../docs/reference/cinematic.md) |
-| Publish or offer publication of a finished model | [Publishing policy](../../docs/policies/publishing.md) |
+| Create or edit a `.wam` model | [WAM language reference](reference/wam-language.md) and [common mistakes](reference/common-mistakes.md) |
+| Work from one or more supplied images | [Reference-image guide](reference/reference-images.md) |
+| Apply or review a `.wamedit.json` layer | [Manual edit layers](reference/manual-edits.md) |
+| Compose a `.wamset` or author a zone | The matching sections of the [WAM language reference](reference/wam-language.md) |
+| Stage a `.cine` sequence | [Cinematic reference](reference/cinematic.md) |
+| Publish or offer publication of a finished model | [Publishing policy](reference/publishing.md) |
 
 ## Default loop
 
