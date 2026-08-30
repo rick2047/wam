@@ -42,6 +42,7 @@ from . import checks as wchecks
 from . import mesh as wmesh
 from . import parser as wparser
 from . import skeleton as wskel
+from . import syntax as wsyntax
 
 
 SIL_VIEWS = {"front": 0.0, "threequarter": 38.0, "side": 90.0, "back": 180.0}
@@ -178,7 +179,7 @@ def parse(text, path=None):
                                        line_no, line)
             ms.entries.append((tokens[0], os.path.join(base, tokens[1])))
         elif section == "compose":
-            _, kv, flags = wparser._split_kv(tokens[1:], line_no, line)
+            _, kv, flags = wsyntax.split_kv(tokens[1:], line_no, line)
             if kw == "base":
                 cur["base"] = tokens[1]
             elif kw == "graft":
@@ -195,7 +196,7 @@ def parse(text, path=None):
                     elif f == "overlap":
                         g["overlap"] = True
                 if "across" in kv:
-                    g["across"] = (wparser._vec(kv["across"], line_no, line)
+                    g["across"] = (wsyntax.vector(kv["across"], line_no, line)
                                    if kv["across"].startswith("(")
                                    else kv["across"])
                 if "aim" in kv:
@@ -205,21 +206,21 @@ def parse(text, path=None):
                         g[f] = True
                 for k in ("at", "pitch", "yaw", "tilt", "spin", "scale"):
                     if k in kv:
-                        g[k] = wparser._num(kv[k], line_no, line)
+                        g[k] = wsyntax.number(kv[k], line_no, line)
                 if "offset" in kv:
-                    g["offset"] = wparser._vec(kv["offset"], line_no, line)
+                    g["offset"] = wsyntax.vector(kv["offset"], line_no, line)
                 for k in ("rest", "push"):
                     if k in kv:
                         g[k] = kv[k]
                 if "layer" in kv:
-                    g["layer"] = wparser._num(kv["layer"], line_no, line)
+                    g["layer"] = wsyntax.number(kv["layer"], line_no, line)
                 if "to" in kv:
                     if kv["to"].startswith("("):
-                        g["world"] = wparser._vec(kv["to"], line_no, line)
+                        g["world"] = wsyntax.vector(kv["to"], line_no, line)
                     else:
                         g["bone"], _, t = kv["to"].partition(":")
                         if t:
-                            g["at"] = wparser._num(t, line_no, line)
+                            g["at"] = wsyntax.number(t, line_no, line)
                 cur["grafts"].append(g)
             else:
                 raise wparser.WamError("compose takes base/graft, got %r"
@@ -1211,15 +1212,19 @@ def render_composition(c, out_prefix,
     from . import render as wrender
     from . import gltf as wgltf
     from . import animation as wanim
-    from . import cli as wcli
+    from . import compilation as wcompilation
+    from . import texture as wtexture
     from . import views as wviews
     views = wviews.parse_views(views)
     V, T, M = c.mesh.arrays()
-    colors = [rgb for _, rgb in c.mesh.materials]
-    center, dist = wcli.shared_framing(V, views, width, height)
+    appearance = wtexture.prepare_appearance(c.model, c.mesh)
+    colors = [material.rgb for material in appearance.materials]
+    center, dist = wcompilation.shared_framing(V, views, width, height)
     imgs = [wrender.render_view(
         V, T, M, colors, yaw_deg=view.yaw, pitch_deg=view.pitch,
-        width=width, height=height, center=center, dist=dist)
+        width=width, height=height, center=center, dist=dist,
+        vert_colors=appearance.vertex_colors, uv=appearance.uv,
+        tex=appearance.atlas, mat_pbr=[material.pbr for material in appearance.materials])
         for view in views]
     os.makedirs(os.path.dirname(out_prefix) or ".", exist_ok=True)
     view_paths = []
@@ -1238,13 +1243,13 @@ def render_composition(c, out_prefix,
     from . import viewer_export as wviewer
     from scripts.build_viewer import build as build_viewer_page
     wviewer.export_built(c.model, c.bones, list(c.bones.values()), c.mesh,
-                         out_prefix + "_viewer.json")
+                         out_prefix + "_viewer.json", appearance=appearance)
     build_viewer_page(out_prefix + "_viewer.json", out_prefix + ".html",
                       title=getattr(c, "alias", None) or c.model.name)
     order = list(c.bones.values())
     tracks = wanim.gltf_tracks(c.model, c.bones, order)
     wgltf.export(out_prefix + ".gltf", c.model, c.bones, order, c.mesh,
-                 tracks, scale=c.model.height)
+                 tracks, scale=c.model.height, appearance=appearance)
     return out_prefix + "_sheet.png"
 
 

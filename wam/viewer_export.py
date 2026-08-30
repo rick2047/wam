@@ -15,21 +15,20 @@ import base64
 from . import edits as wedges
 
 
-def _mat_entry(model, name, rgb):
+def _mat_entry(material):
     """One material for the viewer, carrying its PBR factors when declared.
 
     Omitted rather than defaulted, so the viewer can keep its existing flat
     look for every model that never asked for metal or roughness.
     """
-    entry = dict(name=name, rgb=[round(c, 3) for c in rgb])
-    props = (getattr(model, "material_pbr", {}) or {}).get(name)
-    if props:
-        entry["metal"] = round(float(props.get("metal", 0.0)), 3)
-        entry["rough"] = round(float(props.get("rough", 0.9)), 3)
+    entry = dict(name=material.name, rgb=[round(c, 3) for c in material.rgb])
+    if material.pbr:
+        entry["metal"] = round(material.pbr[0], 3)
+        entry["rough"] = round(material.pbr[1], 3)
         # Only when it is actually asked for: this file's contract is that a
         # model which never mentioned a factor keeps the blob it already had,
         # and the viewer already treats a missing emit as zero.
-        emit = round(float(props.get("emit", 0.0)), 3)
+        emit = round(material.pbr[2], 3)
         if emit:
             entry["emit"] = emit
     return entry
@@ -40,8 +39,9 @@ def export(path, out_json, samples=24):
     model = wparser.parse_file(path)
     bones, bone_order = wskel.solve(model)
     mesh = wmesh.build(model, bones)
+    appearance = wtexture.prepare_appearance(model, mesh)
     return export_built(model, bones, bone_order, mesh, out_json, samples,
-                        source_path=path)
+                        appearance=appearance, source_path=path)
 
 
 def _automatic_mirror_name(name, names):
@@ -109,7 +109,7 @@ def _part_metadata(mesh, bone_order, bones):
 
 
 def export_built(model, bones, bone_order, mesh, out_json, samples=24,
-                 source_path=None, edit_layer=None):
+                 source_path=None, edit_layer=None, appearance=None):
     """Same, for geometry that is already built.
 
     A composition has no `.wam` file to re-parse — it only exists as the
@@ -143,13 +143,8 @@ def export_built(model, bones, bone_order, mesh, out_json, samples=24,
                           loop=anim["loop"],
                           tracks={str(k): v for k, v in tracks.items()}))
 
-    # See cli.compile_model: an edit can be face-local while an atlas and
-    # vertex colours are shared across generated vertices.  Prefer the actual
-    # material assignments whenever a layer has changed the mesh.
-    atlas = atlas_uv = vcols = None
-    if edit_layer is None:
-        atlas, atlas_uv = wtexture.bake_atlas(model, mesh, V, T, M)
-        vcols = None if atlas is not None else wtexture.bake_vertex_colors(model, mesh, V, T, M)
+    if appearance is None:
+        appearance = wtexture.prepare_appearance(model, mesh, edit_layer)
     parts, tri_part, tri_face = _part_metadata(mesh, bone_order, bones)
     data = dict(
         name=model.name,
@@ -157,7 +152,7 @@ def export_built(model, bones, bone_order, mesh, out_json, samples=24,
         verts=[round(float(x), 4) for x in V.reshape(-1)],
         tris=[int(x) for x in T.reshape(-1)],
         triMat=[int(x) for x in M],
-        mats=[_mat_entry(model, n, rgb) for n, rgb in mesh.materials],
+        mats=[_mat_entry(material) for material in appearance.materials],
         skin=skin,
         parts=parts,
         triPart=tri_part,
@@ -172,14 +167,15 @@ def export_built(model, bones, bone_order, mesh, out_json, samples=24,
     if source_path:
         data["editSource"] = {"sha256": wedges.source_sha256(source_path),
                               "name": os.path.basename(source_path)}
-    if edit_layer is not None:
-        data["editLayer"] = edit_layer
-    if vcols is not None:
-        data["vcols"] = [round(float(c), 3) for c in vcols.reshape(-1)]
-    if atlas is not None:
-        data["uv"] = [round(float(c), 4) for c in atlas_uv.reshape(-1)]
+    if appearance.edit_layer is not None:
+        data["editLayer"] = appearance.edit_layer
+    if appearance.vertex_colors is not None:
+        data["vcols"] = [round(float(c), 3)
+                         for c in appearance.vertex_colors.reshape(-1)]
+    if appearance.atlas is not None:
+        data["uv"] = [round(float(c), 4) for c in appearance.uv.reshape(-1)]
         data["tex"] = ("data:image/png;base64,"
-                       + base64.b64encode(wrender.png_bytes(atlas)).decode())
+                       + base64.b64encode(wrender.png_bytes(appearance.atlas)).decode())
     with open(out_json, "w") as f:
         json.dump(data, f, separators=(",", ":"))
     return data

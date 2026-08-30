@@ -26,7 +26,7 @@ A `.zone` file is landforms and rules — never grids or meshes:
       place stone at=(20,25) yaw=10
       scatter pine count=45 slope<25 scale=0.75..1.25 seed=3
 
-Usage: python3 -m wam.zone models/zone/mulgore.zone
+Usage: uv run python -m wam.zone models/zone/mulgore.zone
 """
 import base64
 import json
@@ -42,7 +42,8 @@ from . import skeleton as ws
 from . import mesh as wm
 from . import render as wr
 from . import texture as wtex
-from .parser import WamError, _num, _vec, _hex_color, _split_kv
+from .syntax import (WamError, hex_color as _hex_color, number as _num,
+                     split_kv as _split_kv, strip_comment, vector as _vec)
 
 GRID = 220            # heightfield cells along the longer axis
 ATLAS = 4096          # scene atlas; terrain chart on top, props/water below
@@ -61,7 +62,7 @@ def parse_zone(path):
     section = None
     cur_tex = None
     for line_no, raw in enumerate(open(path).read().splitlines(), 1):
-        line = re.split(r"#(?![0-9a-fA-F]{6}\b)", raw, 1)[0].rstrip()
+        line = strip_comment(raw)
         if not line.strip():
             continue
         tokens = line.split()

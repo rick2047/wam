@@ -1,4 +1,4 @@
-"""Cameras, staging and shot lint: `python3 -m wam.cinematic film.cine`.
+"""Cameras, staging and shot lint: `uv run python -m wam.cinematic film.cine`.
 
 The founding rule applies here exactly as it does to a model. The author makes
 discrete, named, relative decisions — where a camera starts and ends, what it
@@ -29,8 +29,9 @@ from . import parser as wparser
 from . import color as wcolor
 from . import render as wr
 from . import skeleton as wskel
+from . import syntax as wsyntax
 from . import texture as wtexture
-from .parser import WamError
+from .syntax import WamError
 
 SCENE_SCHEMA = 1
 
@@ -46,13 +47,6 @@ EASINGS = {
 # parsing
 # ---------------------------------------------------------------------------
 
-def _num(tok, line_no, line):
-    try:
-        return float(tok)
-    except ValueError:
-        raise WamError("expected a number, got %r" % tok, line_no, line)
-
-
 def _vec(tok, line_no, line):
     """(x,y,z), with a leading ~ on y meaning 'absolute, not ground-relative'."""
     t = tok.strip()
@@ -64,17 +58,8 @@ def _vec(tok, line_no, line):
     absolute = parts[1].startswith("~")
     if absolute:
         parts[1] = parts[1][1:]
-    return np.array([_num(p, line_no, line) for p in parts]), absolute
-
-
-def _kv(tokens, line_no, line):
-    out = {}
-    for t in tokens:
-        if "=" not in t:
-            raise WamError("expected key=value, got %r" % t, line_no, line)
-        k, v = t.split("=", 1)
-        out[k] = v
-    return out
+    return np.array([wsyntax.number(p, line_no, line, percentages=False)
+                     for p in parts]), absolute
 
 
 def _pct(key):
@@ -102,7 +87,7 @@ def parse_cine(path):
         # `#` starts a comment, but `#rrggbb` is a colour — the .wam
         # parser has drawn that distinction since colours existed, and
         # a scene could not name a sky without it
-        body = re.split(r"#(?![0-9a-fA-F]{6}\b)", line, 1)[0].rstrip()
+        body = wsyntax.strip_comment(line)
         if not body.strip():
             continue
         indented = body[0].isspace()
@@ -125,7 +110,7 @@ def parse_cine(path):
             elif kw == "shot":
                 if len(tok) < 2:
                     raise WamError("shot needs a name", line_no, line)
-                kv = _kv(tok[2:], line_no, line)
+                kv = wsyntax.key_values(tok[2:], line_no, line)
                 shot = dict(name=tok[1], dur=float(kv.get("dur", 4)),
                             scene=kv.get("scene"), fov=40.0,
                             eye=[], look=None, orbit=None,
@@ -141,11 +126,14 @@ def parse_cine(path):
         # ---- indented body ------------------------------------------------
         if section == "film":
             if kw == "aspect":
-                film["aspect"] = _num(tok[1], line_no, line)
+                film["aspect"] = wsyntax.number(tok[1], line_no, line,
+                                                   percentages=False)
             elif kw == "fps":
-                film["fps"] = _num(tok[1], line_no, line)
+                film["fps"] = wsyntax.number(tok[1], line_no, line,
+                                                percentages=False)
             elif kw == "size":
-                film["size"] = int(_num(tok[1], line_no, line))
+                film["size"] = int(wsyntax.number(tok[1], line_no, line,
+                                                    percentages=False))
             else:
                 raise WamError("cinematic does not understand %r — it takes "
                                "aspect, fps and size" % kw, line_no, line)
@@ -155,7 +143,8 @@ def parse_cine(path):
                 scene["zone"] = tok[1]
             elif kw in ("place", "actor"):
                 flags = [t for t in tok[2:] if "=" not in t]
-                kv = _kv([t for t in tok[2:] if "=" in t], line_no, line)
+                kv = wsyntax.key_values([t for t in tok[2:] if "=" in t],
+                                         line_no, line)
                 at, _ = _vec(kv.get("at", "(0,0,0)"), line_no, line)
                 entry = dict(model=tok[1], at=at,
                              yaw=float(kv.get("yaw", 0)),
@@ -170,7 +159,7 @@ def parse_cine(path):
                              line=line_no)
                 (scene["actors"] if kw == "actor" else scene["places"]).append(entry)
             elif kw == "light":
-                kv = _kv(tok[1:], line_no, line)
+                kv = wsyntax.key_values(tok[1:], line_no, line)
                 lg = {}
                 if "sun" in kv:
                     lg["sun"] = _vec(kv["sun"], line_no, line)[0]
@@ -191,10 +180,10 @@ def parse_cine(path):
                 scene["ground"] = tok[1] if len(tok) > 1 else "extend"
             elif kw == "fog":
                 if len(tok) > 1 and "=" in tok[1]:
-                    fkv = _kv(tok[1:], line_no, line)
+                    fkv = wsyntax.key_values(tok[1:], line_no, line)
                     scene["fog"] = "custom"
                     scene["fogspec"] = dict(
-                        color=wparser._hex_color(fkv["color"], line_no, line),
+                        color=wsyntax.hex_color(fkv["color"], line_no, line),
                         start=float(fkv.get("start", 40.0)),
                         end=float(fkv.get("end", 400.0)),
                         max=float(fkv.get("max", 0.55)))
@@ -205,9 +194,9 @@ def parse_cine(path):
                 # no way to say otherwise, so every interior — a throne room
                 # under a mountain, a vault, a hold — was lit by a blue sky
                 # you could see between the columns.
-                skv = _kv(tok[1:], line_no, line)
-                scene["sky"] = (wparser._hex_color(skv["top"], line_no, line),
-                                wparser._hex_color(skv["horizon"], line_no, line))
+                skv = wsyntax.key_values(tok[1:], line_no, line)
+                scene["sky"] = (wsyntax.hex_color(skv["top"], line_no, line),
+                                wsyntax.hex_color(skv["horizon"], line_no, line))
             else:
                 raise WamError("scene does not understand %r — it takes zone, "
                                "place, actor, ground, sky, light and fog"
@@ -216,7 +205,7 @@ def parse_cine(path):
         elif section == "shot":
             if kw == "eye":
                 if tok[1].startswith("orbit"):
-                    shot["orbit"] = _kv(tok[2:], line_no, line)
+                    shot["orbit"] = wsyntax.key_values(tok[2:], line_no, line)
                 else:
                     ease = "linear"
                     for t in tok[1:]:
@@ -236,7 +225,7 @@ def parse_cine(path):
                                        line_no, line)
                     shot["ease"] = ease
             elif kw == "look":
-                kv = _kv(tok[1:], line_no, line)
+                kv = wsyntax.key_values(tok[1:], line_no, line)
                 if "at" in kv:
                     shot["look"] = kv["at"]
                 else:
@@ -246,12 +235,15 @@ def parse_cine(path):
                 # translates can dolly and it can orbit, and it cannot do the
                 # one move where the world changes shape around a subject that
                 # stays put — the pull-back whose scale keeps getting worse.
-                shot["fov"] = tok[1] if ".." in tok[1] else _num(tok[1], line_no, line)
+                shot["fov"] = (tok[1] if ".." in tok[1] else
+                               wsyntax.number(tok[1], line_no, line,
+                                              percentages=False))
             elif kw == "cut":
                 shot["cut"] = tok[1] if len(tok) > 1 else "hard"
             elif kw == "dissolve":
                 shot["cut"] = "dissolve"
-                shot["dissolve"] = _num(tok[1].split("=")[-1], line_no, line)
+                shot["dissolve"] = wsyntax.number(
+                    tok[1].split("=")[-1], line_no, line, percentages=False)
             elif kw == "checks":
                 shot["_in_checks"] = True
             elif kw == "assert":
@@ -509,7 +501,7 @@ class Scene:
                  os.path.splitext(path)[0] + "_scene.npz"]
         npz = next((p for p in tried if os.path.exists(p)), None)
         if npz is None:
-            raise WamError("no compiled zone for %s — run `python3 -m wam.zone "
+            raise WamError("no compiled zone for %s — run `uv run python -m wam.zone "
                            "%s` first (looked in %s)"
                            % (path, path, ", ".join(tried)), 0, "")
         d = np.load(npz)

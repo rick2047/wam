@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from .skeleton import rot_axis
+from . import texture as wtexture
 
 
 def euler_to_quat(pitch, yaw, roll, bone_axis):
@@ -105,9 +106,27 @@ def _vertex_normals(vertices, triangles, groups=None):
     return N.astype(np.float32)
 
 
-def export(path, model, bones_dict, bone_order, mesh, anim_tracks, scale, vert_colors=None, uv=None, tex_png=None):
+def export(path, model, bones_dict, bone_order, mesh, anim_tracks, scale=1.0,
+           vert_colors=None, uv=None, tex_png=None, appearance=None):
     """anim_tracks: list of dicts:
-       {name, dur, loop, bones: {bone_name: [(t_sec, quat_xyzw), ...]}}"""
+       {name, dur, loop, bones: {bone_name: [(t_sec, quat_xyzw), ...]}}.
+
+    ``appearance`` is prepared by the compilation boundary.  Legacy callers
+    may still provide vertex colours, UVs, and encoded texture bytes.
+    """
+    texture_png = tex_png
+    if appearance is None:
+        props = getattr(model, "material_pbr", {}) or {}
+        materials = tuple(
+            wtexture.MaterialAppearance(
+                name, tuple(float(channel) for channel in rgb),
+                ((float(props[name].get("metal", 0.0)),
+                  float(props[name].get("rough", 0.9)),
+                  float(props[name].get("emit", 0.0)))
+                 if name in props else None))
+            for name, rgb in mesh.materials)
+        appearance = wtexture.PreparedAppearance(
+            materials, None, uv, vert_colors, None)
     V, T, M = mesh.arrays()
     V = V * scale
 
@@ -136,14 +155,14 @@ def export(path, model, bones_dict, bone_order, mesh, anim_tracks, scale, vert_c
     j_acc = bb.add(JOINTS, 34962, 5123, "VEC4")
     w_acc = bb.add(WEIGHTS, 34962, 5126, "VEC4")
     col_acc = None
-    if vert_colors is not None and tex_png is None:
+    if appearance.vertex_colors is not None:
         # COLOR_0 is linear, and so is everything inside WAM, so the baked
         # array goes out as it is. See wam/color.py.
-        col_acc = bb.add(np.asarray(vert_colors, dtype=np.float32),
+        col_acc = bb.add(np.asarray(appearance.vertex_colors, dtype=np.float32),
                          34962, 5126, "VEC3")
     uv_acc = None
-    if uv is not None and tex_png is not None:
-        uv_acc = bb.add(np.asarray(uv, dtype=np.float32), 34962, 5126, "VEC2")
+    if appearance.uv is not None:
+        uv_acc = bb.add(np.asarray(appearance.uv, dtype=np.float32), 34962, 5126, "VEC2")
 
     # primitives per material
     primitives = []
@@ -167,20 +186,21 @@ def export(path, model, bones_dict, bone_order, mesh, anim_tracks, scale, vert_c
     used = [mi for mi, _ in enumerate(mesh.materials)
             if (M == mi).any()]
     for mi in used:
-        mname, rgb = mesh.materials[mi]
-        textured = vert_colors is not None or tex_png is not None
+        material_appearance = appearance.materials[mi]
+        mname, rgb = material_appearance.name, material_appearance.rgb
+        textured = (appearance.vertex_colors is not None or texture_png is not None
+                    or appearance.atlas is not None)
         # glTF defines these as linear and WAM holds them linear, so the
         # palette value is written straight through.
         base = ([1.0, 1.0, 1.0, 1.0] if textured
                 else [float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0])
-        props = (getattr(model, "material_pbr", {}) or {}).get(mname, {})
+        props = material_appearance.pbr or (0.0, 0.9, 0.0)
         pbr = dict(baseColorFactor=base,
-                   metallicFactor=float(props.get("metal", 0.0)),
-                   roughnessFactor=float(props.get("rough", 0.9)))
-        if tex_png is not None:
+                   metallicFactor=float(props[0]), roughnessFactor=float(props[1]))
+        if appearance.atlas is not None:
             pbr["baseColorTexture"] = dict(index=0)
         material = dict(name=mname, pbrMetallicRoughness=pbr)
-        emit = float(props.get("emit", 0.0))
+        emit = float(props[2])
         if emit > 0.0:
             # glTF emission is independent of baseColor, so it stays the
             # material's own colour even on a textured export where
@@ -247,9 +267,12 @@ def export(path, model, bones_dict, bone_order, mesh, anim_tracks, scale, vert_c
     )
     if animations:
         gltf["animations"] = animations
-    if tex_png is not None:
+    if appearance.atlas is not None:
+        from . import render as wrender
+        texture_png = wrender.png_bytes(appearance.atlas)
+    if texture_png is not None:
         gltf["images"] = [dict(uri="data:image/png;base64,"
-                               + base64.b64encode(tex_png).decode())]
+                                + base64.b64encode(texture_png).decode())]
         gltf["samplers"] = [dict(magFilter=9729, minFilter=9729,
                                  wrapS=33071, wrapT=33071)]
         gltf["textures"] = [dict(source=0, sampler=0)]

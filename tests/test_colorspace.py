@@ -29,12 +29,13 @@ import tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from wam import cli as wcli              # noqa: E402
+from wam import compilation as wcompilation  # noqa: E402
 from wam import color as wcolor          # noqa: E402
 from wam import gltf as wgltf            # noqa: E402
 from wam import render as wrender        # noqa: E402
 from wam import parser as wparser        # noqa: E402
 from wam import viewer_export as wviewer  # noqa: E402
+from wam import texture as wtexture      # noqa: E402
 
 fails = []
 TOTAL = 0
@@ -91,8 +92,8 @@ parts
 
 def compile_gltf(src, prefix):
     path = write(prefix + ".wam", src)
-    wcli.compile_model(path, os.path.join(TMP, prefix), "front", quiet=True,
-                       width=120, height=160, report={})
+    wcompilation.compile(wcompilation.CompilationRequest(
+        path, os.path.join(TMP, prefix), "front", width=120, height=160))
     with open(os.path.join(TMP, prefix + ".gltf")) as handle:
         return json.load(handle)
 
@@ -262,9 +263,12 @@ V, _T, _M = mesh.arrays()
 # from is linear. The exporter's job is to not touch it.
 linear_colors = np.tile(np.array([[GREY_LINEAR] * 3]), (len(V), 1))
 out = os.path.join(TMP, "vcol.gltf")
+base_appearance = wtexture.prepare_appearance(model, mesh)
+vertex_color_appearance = wtexture.PreparedAppearance(
+    base_appearance.materials, None, None, linear_colors, None)
 wgltf.export(out, model, bones, bone_order, mesh,
-             wanim.gltf_tracks(model, bones, bone_order),
-             scale=model.height, vert_colors=linear_colors)
+              wanim.gltf_tracks(model, bones, bone_order), scale=model.height,
+              appearance=vertex_color_appearance)
 with open(out) as handle:
     vc = json.load(handle)
 attrs = vc["meshes"][0]["primitives"][0]["attributes"]
@@ -366,9 +370,8 @@ tex_src = swatch_src.replace("skeleton", """textures
     noise scale=0.2 amount=0.06
 skeleton""", 1)
 tex_path = write("swatchtex.wam", tex_src)
-report = {}
-wcli.compile_model(tex_path, os.path.join(TMP, "swatchtex"), "front", quiet=True,
-                   width=120, height=160, report=report)
+wcompilation.compile(wcompilation.CompilationRequest(
+    tex_path, os.path.join(TMP, "swatchtex"), "front", width=120, height=160))
 atlas_png = os.path.join(TMP, "swatchtex_tex.png")
 check("the textured compile produced an atlas", os.path.exists(atlas_png))
 if os.path.exists(atlas_png):

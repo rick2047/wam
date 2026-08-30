@@ -10,6 +10,7 @@ AMBIENT_SHADE = 0.34
 
 from . import animation as wanim
 from . import checks as wchecks
+from . import geometry as wgeometry
 
 
 def _crossings(points, A, B, C):
@@ -112,13 +113,12 @@ def _surfaces_cross(Va, Ta, Vb, Tb):
     every face of the other. Edges against faces can, and it is the same test
     the clipping checks already use.
     """
-    from . import checks as wchecks
     for (V1, T1, V2, T2) in ((Va, Ta, Vb, Tb), (Vb, Tb, Va, Ta)):
         e = _edges_of(T1)
         if not len(e) or not len(T2):
             continue
         A, B, C = V2[T2[:, 0]], V2[T2[:, 1]], V2[T2[:, 2]]
-        if wchecks._crossing_depth(V1[e[:, 0]], V1[e[:, 1]], A, B, C) > 0.0:
+        if wgeometry.crossing_depth(V1[e[:, 0]], V1[e[:, 1]], A, B, C) > 0.0:
             return True
     return False
 
@@ -182,7 +182,7 @@ def _islands(V, T, ranges, touch, joins=None):
                 continue
             av, at = surf(a)
             bv, bt = surf(b)
-            if wchecks.surface_distance(av, at, bv, bt) <= touch:
+            if wgeometry.surface_distance(av, at, bv, bt) <= touch:
                 parent[find(a)] = find(b)
             elif _surfaces_cross(av, at, bv, bt):
                 parent[find(a)] = find(b)
@@ -650,7 +650,7 @@ def lint(model, bones, mesh):
                 continue
             av, at = _surf(a)
             bv, bt = _surf(b)
-            d = wchecks.surface_distance(av, at, bv, bt)
+            d = wgeometry.surface_distance(av, at, bv, bt)
             if d > graze_hi:
                 continue
             if _surfaces_cross(av, at, bv, bt):

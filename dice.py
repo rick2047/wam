@@ -191,7 +191,7 @@ def roll(rng=random):
     )
 
 
-PROMPT = ("Clone https://github.com/elliottdehn/wam and make me a model "
+PROMPT = ("Clone https://github.com/rick2047/wam and make me a model "
           "that I can see: %s")
 
 

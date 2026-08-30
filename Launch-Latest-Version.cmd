@@ -1,22 +1,27 @@
 @echo off
 setlocal
 set "WAM_ROOT=%~dp0"
-set "WAM_PYTHON=%WAM_ROOT%.venv\Scripts\python.exe"
 
-rem Run only the validated checkout environment; never fall back to a different Python.
-if not exist "%WAM_PYTHON%" (
-  echo WAM is not installed. Run Setup-WAM.ps1 first. 1>&2
+where uv >nul 2>&1
+if errorlevel 1 (
+  echo WAM requires uv. Install it from https://docs.astral.sh/uv/getting-started/installation/. 1>&2
   exit /b 1
 )
 
+pushd "%WAM_ROOT%"
+
 if /I "%~1"=="edit" goto open_editor
 
-"%WAM_PYTHON%" -m wam.codex_cli %*
-exit /b %ERRORLEVEL%
+uv run wam-codex %*
+set "EXIT_CODE=%ERRORLEVEL%"
+popd
+exit /b %EXIT_CODE%
 
 :open_editor
 shift
 rem %%* does not follow SHIFT in cmd.exe, so forward the supported editor
 rem arguments explicitly after removing the edit subcommand.
-"%WAM_PYTHON%" -m wam.editor_bridge "%~1" %2 %3 %4 %5 %6 %7 %8 %9
-exit /b %ERRORLEVEL%
+uv run python -m wam.editor_bridge "%~1" %2 %3 %4 %5 %6 %7 %8 %9
+set "EXIT_CODE=%ERRORLEVEL%"
+popd
+exit /b %EXIT_CODE%

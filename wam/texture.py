@@ -7,9 +7,71 @@ mesh generation map into the chart. Triangles are rasterized in UV space
 with barycentric world-position interpolation, so 3D noise stays seamless
 across charts.
 """
+from __future__ import annotations
+
+import json
 import math
+from dataclasses import dataclass
 
 import numpy as np
+
+
+@dataclass(frozen=True)
+class MaterialAppearance:
+    """One resolved material assignment shared by every presentation output."""
+
+    name: str
+    rgb: tuple[float, float, float]
+    pbr: tuple[float, float, float] | None
+
+
+@dataclass(frozen=True)
+class PreparedAppearance:
+    """The final surface state of an already-built mesh.
+
+    The atlas is deliberately prepared after applying a manual edit layer.  Its
+    charts are per triangle, so a face repaint remains face-local while the
+    sheet, glTF, and viewer all receive the same surface.
+    """
+
+    materials: tuple[MaterialAppearance, ...]
+    atlas: np.ndarray | None
+    uv: np.ndarray | None
+    vertex_colors: np.ndarray | None
+    edit_layer_json: str | None
+
+    @property
+    def edit_layer(self):
+        return json.loads(self.edit_layer_json) if self.edit_layer_json else None
+
+
+def prepare_appearance(model, mesh, edit_layer=None):
+    """Resolve materials and baked texture data once for all exporters."""
+    V, T, M = mesh.arrays()
+    props = getattr(model, "material_pbr", {}) or {}
+    materials = tuple(
+        MaterialAppearance(
+            name,
+            tuple(float(channel) for channel in rgb),
+            ((float(props[name].get("metal", 0.0)),
+              float(props[name].get("rough", 0.9)),
+              float(props[name].get("emit", 0.0)))
+             if name in props else None),
+        )
+        for name, rgb in mesh.materials
+    )
+    atlas, uv = bake_atlas(model, mesh, V, T, M)
+    vertex_colors = None if atlas is not None else bake_vertex_colors(
+        model, mesh, V, T, M)
+    # Exporters do not need to mutate a layer. Keeping its transport form
+    # immutable prevents one output from affecting what a later one sees.
+    edit_layer_json = (json.dumps(edit_layer, sort_keys=True, separators=(",", ":"))
+                       if edit_layer is not None else None)
+    for array in (atlas, uv, vertex_colors):
+        if array is not None:
+            array.setflags(write=False)
+    return PreparedAppearance(materials, atlas, uv, vertex_colors,
+                              edit_layer_json)
 
 
 def _hash1(k, seed=0.0):
