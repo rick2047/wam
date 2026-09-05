@@ -2,63 +2,19 @@
 """Parser for the WAM (WoW-ish Art Model) language.
 
 Line-oriented format. Sections: model, palette, skeleton, parts, animations.
-See SPEC.md for the full grammar.
+See .agents/skills/wam/reference/wam-language.md for the full grammar.
 """
 import math
 import re
 
-from . import color as wcolor
-
-
-class WamError(Exception):
-    def __init__(self, msg, line_no=None, line=None):
-        self.line_no = line_no
-        self.line = line
-        loc = " (line %d: %r)" % (line_no, line) if line_no else ""
-        super().__init__(msg + loc)
+from .syntax import (WamError, hex_color as _hex_color, number as _num,
+                     split_kv as _split_kv, strip_comment, vector as _vec)
 
 
 DIR_WORDS = ("up", "down", "fwd", "back", "side", "in", "left", "right")
 CAP_WORDS = ("flat", "dome", "point", "none")
 SHAPE_WORDS = ("round", "squarish", "box")
 FRAME_WORDS = ("auto", "up", "fwd", "side")
-
-
-def _num(tok, line_no, line):
-    tok = tok.strip()
-    pct = tok.endswith("%")
-    if pct:
-        tok = tok[:-1]
-    try:
-        v = float(tok)
-    except ValueError:
-        raise WamError("expected a number, got %r" % tok, line_no, line)
-    return v / 100.0 if pct else v
-
-
-def _vec(tok, line_no, line):
-    m = re.match(r"^\(([^)]*)\)$", tok)
-    if not m:
-        raise WamError("expected a tuple like (x,y,z), got %r" % tok, line_no, line)
-    parts = [p for p in m.group(1).split(",") if p.strip() != ""]
-    vals = [_num(p, line_no, line) for p in parts]
-    while len(vals) < 3:
-        vals.append(0.0)
-    return tuple(vals[:3])
-
-
-def _split_kv(tokens, line_no, line):
-    """Split tokens into (positional, kv-dict, flags)."""
-    pos, kv, flags = [], {}, []
-    for t in tokens:
-        if "=" in t and not t.startswith("("):
-            k, v = t.split("=", 1)
-            kv[k] = v
-        elif re.match(r"^[a-zA-Z_][\w.*]*$", t) and t not in ("",):
-            flags.append(t)
-        else:
-            pos.append(t)
-    return pos, kv, flags
 
 
 class Model:
@@ -185,22 +141,6 @@ def _similar(a, b):
                            prev[j - 1] + (ca != cb)))
         prev = cur
     return prev[-1]
-
-
-def _hex_color(tok, line_no, line):
-    """Authored sRGB hex -> the linear value everything downstream works in.
-
-    This is the single door colour comes in through -- palettes, texture
-    bases, texture ops, cinematic skies and lights, zones. Converting here is
-    what lets the renderer shade correctly and the glTF exporter write the
-    value it already holds. See wam/color.py for why linear is the internal
-    representation; authors keep writing sRGB hex and nothing they wrote
-    changes meaning.
-    """
-    rgb = wcolor.hex_to_linear(tok)
-    if rgb is None:
-        raise WamError("expected color like #rrggbb, got %r" % tok, line_no, line)
-    return rgb
 
 
 def _skin_spec(tok, line_no, line):
@@ -401,7 +341,7 @@ def parse(text, path=None):
         joined.append((pending_no or len(text.splitlines()), pending))
 
     for line_no, raw in joined:
-        line = re.split(r"#(?![0-9a-fA-F]{6}\b)", raw, 1)[0].rstrip()
+        line = strip_comment(raw)
         if not line.strip():
             continue
         tokens = line.split()

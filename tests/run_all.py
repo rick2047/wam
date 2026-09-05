@@ -13,8 +13,10 @@ import sys
 
 
 TESTS = (
+    "test_geometry.py",
     "test_near_plane.py",
     "test_mirror.py",
+    "test_syntax.py",
     "test_cinematic.py",
     "test_acceptance_cine.py",
     "test_emissive.py",
@@ -23,6 +25,7 @@ TESTS = (
     "test_multireference.py",
     "test_edits.py",
     "test_editor_bridge.py",
+    "docs/test_documentation.py",
 )
 
 

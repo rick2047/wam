@@ -20,7 +20,7 @@ import tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from wam import cli as wcli  # noqa: E402
+from wam import compilation as wcompilation  # noqa: E402
 from wam import color as wcolor  # noqa: E402
 from wam import cinematic as wcine  # noqa: E402
 from wam import parser as wparser  # noqa: E402
@@ -75,10 +75,9 @@ def write(name, src):
 
 def compile_to(src, prefix, **kw):
     path = write(os.path.basename(prefix) + ".wam", src)
-    report = {}
-    wcli.compile_model(path, os.path.join(TMP, prefix), "front", quiet=True,
-                       width=200, height=260, report=report, **kw)
-    return path, report
+    result = wcompilation.compile(wcompilation.CompilationRequest(
+        path, os.path.join(TMP, prefix), "front", width=200, height=260, **kw))
+    return path, result
 
 
 # ---- the parser accepts it, and rejects what it should ---------------------
@@ -120,8 +119,8 @@ off, on = warm_luma("off"), warm_luma("on")
 check("emission brightens the material in the rendered sheet", on > off + 20,
       "emit=0 mean %.1f, emit=0.8 mean %.1f" % (off, on))
 check("declaring emission raises no warning on a colour that can carry it",
-      not [w for w in glow_report["warnings"] if "emit" in w],
-      "; ".join(glow_report["warnings"]))
+       not [w for w in glow_report.diagnostics.warnings if "emit" in w],
+       "; ".join(glow_report.diagnostics.warnings))
 
 # The property a naive implementation loses: folding emission into the shade
 # term would let the glow go dark where the key light does not reach.
@@ -215,12 +214,12 @@ check("a material with no emission carries no emit key at all",
 
 _, dim = compile_to(model_src("#ffcc33 emit=0.01"), "dim")
 check("a glow too faint to read is warned about",
-      any("emit" in w for w in dim["warnings"]),
-      "; ".join(dim["warnings"]) or "no warnings at all")
+       any("emit" in w for w in dim.diagnostics.warnings),
+       "; ".join(dim.diagnostics.warnings) or "no warnings at all")
 _, subtle = compile_to(model_src("#ffcc33 emit=0.05"), "subtle")
 check("a deliberately subtle but visible glow is left alone",
-      not [w for w in subtle["warnings"] if "emit" in w],
-      "; ".join(subtle["warnings"]))
+       not [w for w in subtle.diagnostics.warnings if "emit" in w],
+       "; ".join(subtle.diagnostics.warnings))
 
 
 # ---- and the film, where a glow matters most -------------------------------

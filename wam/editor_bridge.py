@@ -1,7 +1,7 @@
 """Serve one WAM viewer with a safe, local save-and-rebuild bridge.
 
 The standalone viewer intentionally cannot write arbitrary files.  This module
-is the opt-in boundary used by ``Launch-Latest-Version.cmd edit``: it accepts
+is the opt-in boundary used by ``wam-editor``: it accepts
 only a fingerprinted layer for one WAM source, rebuilds in staging, and then
 promotes the layer and generated artifacts together.
 """
@@ -22,7 +22,7 @@ import threading
 from urllib.parse import parse_qs, urlparse
 import webbrowser
 
-from . import cli as wcli
+from . import compilation as wcompilation
 from . import edits as wedges
 from . import parser as wparser
 from . import views as wviews
@@ -283,31 +283,26 @@ class EditorWorkspace:
                 names.add(name)
         return names
 
-    def _compile_stage(self, stage_prefix: Path, edits_path: Path | None) -> dict:
-        report: dict = {}
+    def _compile_stage(self, stage_prefix: Path, edits_path: Path | None):
         try:
-            wcli.compile_model(
-                str(self.source), str(stage_prefix), self.profile.views,
-                anim_name=self.profile.animation_name, frames=self.profile.frames,
-                bones_overlay=self.profile.bones, do_gltf=self.profile.gltf,
-                quiet=True, width=self.profile.width, height=self.profile.height,
-                anim_views=self.profile.animation_views, do_viewer=self.profile.viewer,
-                light=self.profile.light, report=report,
-                edits_path=str(edits_path) if edits_path else None,
-            )
+            result = wcompilation.compile(wcompilation.CompilationRequest(
+                source_path=str(self.source), out_prefix=str(stage_prefix),
+                views=self.profile.views, anim_name=self.profile.animation_name,
+                frames=self.profile.frames, bones_overlay=self.profile.bones,
+                do_gltf=self.profile.gltf, width=self.profile.width,
+                height=self.profile.height, anim_views=self.profile.animation_views,
+                do_viewer=self.profile.viewer, light=self.profile.light,
+                edits_path=str(edits_path) if edits_path else None))
         except (OSError, ValueError, wparser.WamError) as error:
             raise EditorBridgeError("strict rebuild failed: %s" % error)
-        warnings = report.get("warnings", [])
-        if warnings:
+        if result.diagnostics.warnings:
             raise EditorBridgeError("strict rebuild rejected warnings: %s" %
-                                    "; ".join(str(item) for item in warnings))
-        return report
+                                    "; ".join(result.diagnostics.warnings))
+        return result
 
     @staticmethod
-    def _artifact_names(report: dict, stage_dir: Path) -> set[str]:
-        artifacts = report.get("artifacts")
-        if not isinstance(artifacts, dict):
-            raise EditorBridgeError("compiler did not report generated artifacts")
+    def _artifact_names(result, stage_dir: Path) -> set[str]:
+        artifacts = result.artifacts.as_dict()
         names = set()
         root = stage_dir.resolve()
         for value in artifacts.values():
@@ -423,13 +418,13 @@ class EditorWorkspace:
                     wedges.load_layer(staged_layer, self.source)
                 except wedges.EditLayerError as error:
                     raise EditorBridgeError(str(error))
-            report = self._compile_stage(new_dir / self.profile.out_prefix.name,
+            result = self._compile_stage(new_dir / self.profile.out_prefix.name,
                                          staged_layer)
-            names = self._artifact_names(report, new_dir)
+            names = self._artifact_names(result, new_dir)
             if persist_layer:
                 names.add(self.sidecar.name)
             self._promote(transaction, names)
-            return report
+            return result
         except Exception:
             if transaction.exists():
                 shutil.rmtree(transaction, ignore_errors=True)
@@ -457,7 +452,7 @@ class EditorWorkspace:
             "ok": True,
             "layer": self.sidecar.name,
             "viewer": self.viewer_path.name,
-            "artifacts": report.get("artifacts", {}),
+            "artifacts": report.artifacts.as_dict(),
         }
 
 

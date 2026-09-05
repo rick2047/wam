@@ -6,15 +6,15 @@ in a form that LLMs can author reliably. The design rule: the author only makes
 continuous/spatial one (vertices, skinning weights, normals, winding). It is
 structurally impossible to produce a non-manifold mesh or a disconnected rig.
 
-Toolchain: `python3 -m wam.cli foo.wam` → glTF 2.0 (skinned + animated)
+Toolchain: `wam foo.wam` → glTF 2.0 (skinned + animated)
 plus turntable PNG renders for visual iteration.
 
 ```
-python3 -m wam.cli mymodel.wam            # sheet PNG + glTF + viewer JSON
-python3 -m wam.cli mymodel.wam --bones    # also render skeleton overlay
-python3 -m wam.cli mymodel.wam --anim walk --frames 6
-python3 -m wam.cli mymodel.wam --anim guard --anim-views side,front
-python3 -m wam.cli mymodel.wam --width 760 --height 560   # landscape panels
+wam mymodel.wam            # sheet PNG + glTF + viewer HTML
+wam mymodel.wam --bones    # also render skeleton overlay
+wam mymodel.wam --anim walk --frames 6
+wam mymodel.wam --anim guard --anim-views side,front
+wam mymodel.wam --width 760 --height 560   # landscape panels
 ```
 
 Animation strips honour `--views` (one row of frames per view) unless
@@ -28,9 +28,8 @@ longer than it is tall. The camera fits the model's **projected extents** in
 each view (not its bounding sphere) and uses one distance for the whole
 sheet, so panels share a scale and nothing crops off the sides.
 
-Every compile also writes `out/<name>_viewer.json` — open
-`viewer/template.html` in a browser and drop the JSON on it to inspect the
-model interactively (orbit, wireframe, skeleton, animation playback).
+Every compile also writes `out/<name>.html`, a self-contained viewer for
+interactive inspection (orbit, wireframe, skeleton, animation playback).
 
 ## Conventions
 
@@ -123,9 +122,8 @@ the atlas are encoded back to sRGB as they are written.
 
 Nothing about authoring changes: write the hex you want, and that is the
 colour that arrives. `#8c5a3c` in the palette is `#8c5a3c` when the glTF is
-imported into Blender or Godot, and `tests/test_colorspace.py` holds that true
-byte for byte. See `wam/color.py` for why the internal representation is
-linear.
+imported into Blender or Godot. The compiler works in linear light internally
+and encodes output back to sRGB.
 
 A colour may also carry PBR factors:
 
@@ -1186,7 +1184,7 @@ checks
 ```
 
 ```
-python3 -m wam.modelset bestiary.wamset      # exits nonzero if a check fails
+wam-modelset bestiary.wamset      # exits nonzero if a check fails
 ```
 
 **Lengths here are meters, not the height-fractions used inside a model** —
@@ -1609,7 +1607,7 @@ A composition is a **first-class member of the set**: `height(knight)`,
 renders and exports with `-o`:
 
 ```
-python3 -m wam.modelset knight.wamset -o out/
+wam-modelset knight.wamset -o out/
 ```
 
 **Bone naming is the contract.** Grafting only pays off if bodies agree on
@@ -1663,12 +1661,12 @@ above 0.35, so the boundary sits in a wide empty gap rather than being tuned.
 
 ## Zones — environments from landforms and rules
 
-Beyond single models, `wam.zone` compiles a `.zone` file — terrain,
+Beyond single models, `wam-zone` compiles a `.zone` file — terrain,
 surfacing, waterways, and prop placement as named, discrete decisions —
 into one textured scene (viewer JSON + vista renders):
 
 ```
-python3 -m wam.zone myzone.zone
+wam-zone myzone.zone
 ```
 
 ```
@@ -1730,12 +1728,12 @@ The load-bearing rules, each learned the hard way:
 
 For free cameras over a zone — dollies, orbits, multi-shot sequences, staged
 actors with their own animation phases, and the lint that catches a camera
-under the terrain before you render 2,000 frames — see **`CINEMATIC_SPEC.md`**
-and `python3 -m wam.cinematic film.cine`.
+under the terrain before you render 2,000 frames — see the
+[cinematic reference](cinematic.md) and `wam-cinematic film.cine`.
 
 ## The compiler fights back (by design)
 
-`wam.cli` runs a semantic lint on every compile. **Nothing below has to be
+WAM runs a semantic lint on every compile. **Nothing below has to be
 asked for** — these are ambient, and the point is that a model written in one
 pass gets told what is wrong with it without the author having guessed what to
 look for:
@@ -1782,10 +1780,10 @@ has to be tuned against itself to reach zero warnings.
 ## Reading the silhouette
 
 ```bash
-python3 scripts/silhouette.py my.wam                 # sheet + thumbnail rows
-python3 scripts/silhouette.py my.wam --thumbs 24,32,48,64
-python3 scripts/silhouette.py my.wam --anim walk --frames 6
-python3 scripts/silhouette.py long.wam --width 620 --height 420
+wam-silhouette my.wam                 # sheet + thumbnail rows
+wam-silhouette my.wam --thumbs 24,32,48,64
+wam-silhouette my.wam --anim walk --frames 6
+wam-silhouette long.wam --width 620 --height 420
 ```
 
 Writes `_sil.png` (flat black on white, one panel per view) and
@@ -1819,8 +1817,8 @@ horns curving the wrong way all survive a whole-image comparison intact, and
 every one of them is obvious in a crop.
 
 ```bash
-python3 scripts/crop.py ref.jpg --grid 3x3 -o out/refcrops   # survey it
-python3 scripts/crop.py ref.jpg out/mine_sheet.png \
+wam-crop ref.jpg --grid 3x3 -o out/refcrops   # survey it
+wam-crop ref.jpg out/mine_sheet.png \
     --box 0.30,0.00,0.70,0.35 --box2 0.05,0.02,0.20,0.30 -o out/cmp_head.png
 ```
 
@@ -1836,26 +1834,11 @@ completely wrong conclusions about width and depth. Crops are also the only
 way to judge texture work — atlas ops (`noise`, `streaks`, `planks`) are
 invisible at sheet scale and obvious at 3x.
 
-## Files
+## Output
 
-- `wam/` — compiler: parser, skeleton solver, mesh gen, texture baker, lint,
-  glTF export, software renderer, viewer-JSON export
-- `wam/zone.py` — the zone compiler (see **Zones**)
-- `wam/modelset.py` — the `.wamset` compiler (see **`.wamset`**)
-- `wam/cinematic.py` — the `.cine` compiler: staging, cameras and shot lint.
-  Its own grammar and check vocabulary are in **`CINEMATIC_SPEC.md`**
-- `scripts/compose_town.py` — composes a set of prop models into one scene
-  (renders + merged viewer JSON with a packed mega-atlas)
-- `scripts/crop.py` — region crops of a reference image and a render, paired
-  at matched scale (`--grid` to survey, `--box`/`--box2` to compare)
-- `scripts/silhouette.py` — flat binary silhouette sheet plus thumbnail rows,
-  for judging shape with shading removed (see **Reading the silhouette**)
-- `viewer/template.html` — the WebGL viewer. Every compile bakes a
-  self-contained copy with the model already in it as `out/<name>.html` and
-  prints `open: …`; that page is the deliverable, and the turnaround sheet is
-  how the author checks their own work. `--no-viewer` opts out. The bare
-  template still works standalone if you want to drop a `*_viewer.json` onto
-  it, and `scripts/build_viewer.py` bakes one by hand.
-- `out/` — per model: `.html` (the viewer page), `.gltf`, `_sheet.png`,
-  `_anim_*.png`, `_tex.png` (atlas), `_viewer.json`. Compositions get the
-  same set, named for the composition.
+WAM writes to `out/` in the current model workspace unless `-o` selects a
+different output prefix. Per model, the output includes the self-contained
+`.html` viewer, `.gltf`, `_sheet.png`, `_anim_*.png`, `_tex.png` atlas, and
+`_viewer.json`. The viewer page is the deliverable; the turnaround sheet is the
+author's audit surface. Compositions produce the same set under the composition
+name.

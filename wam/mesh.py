@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from .parser import WamError
+from .geometry import closest_point_on_triangle
 from .skeleton import (BASE_DIRS, bone_relative_dir, resolve_dir, rot_axis, chain_bones,
                        resolve_bone_ref, rot_x, rot_y, rot_z, Bone)
 
@@ -66,33 +67,6 @@ class MeshOut:
         T = np.array(self.tris, dtype=np.int32) if self.tris else np.zeros((0, 3), dtype=np.int32)
         M = np.array(self.tri_mat, dtype=np.int32) if self.tri_mat else np.zeros(0, dtype=np.int32)
         return V, T, M
-
-
-def _closest_point_tri(p, a, b, c):
-    """Closest point on triangle abc to point p (Ericson, RTCD 5.1.5)."""
-    ab, ac, ap = b - a, c - a, p - a
-    d1, d2 = ab @ ap, ac @ ap
-    if d1 <= 0 and d2 <= 0:
-        return a
-    bp = p - b
-    d3, d4 = ab @ bp, ac @ bp
-    if d3 >= 0 and d4 <= d3:
-        return b
-    vc = d1 * d4 - d3 * d2
-    if vc <= 0 and d1 >= 0 and d3 <= 0:
-        return a + (d1 / (d1 - d3)) * ab
-    cp = p - c
-    d5, d6 = ab @ cp, ac @ cp
-    if d6 >= 0 and d5 <= d6:
-        return c
-    vb = d5 * d2 - d1 * d6
-    if vb <= 0 and d2 >= 0 and d6 <= 0:
-        return a + (d2 / (d2 - d6)) * ac
-    va = d3 * d6 - d5 * d4
-    if va <= 0 and (d4 - d3) >= 0 and (d5 - d6) >= 0:
-        return b + ((d4 - d3) / ((d4 - d3) + (d5 - d6))) * (c - b)
-    denom = 1.0 / (va + vb + vc)
-    return a + ab * (vb * denom) + ac * (vc * denom)
 
 
 def _record_press(out, part, suffix, reflect, before, after):
@@ -243,7 +217,7 @@ def snap_on(out, part, origin, suffix, default_inset=0.012, footprint=0.0):
         if not (v0 <= i < v1):
             continue
         a, b, c = out.verts[i], out.verts[j], out.verts[k]
-        p = _closest_point_tri(origin, a, b, c)
+        p = closest_point_on_triangle(origin, a, b, c)
         d = float(np.dot(p - origin, p - origin))
         fn = np.cross(b - a, c - a)          # faces are wound outward already
         hits.append((d, p, fn))

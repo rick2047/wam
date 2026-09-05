@@ -8,6 +8,7 @@ layer produces the same correction in PNGs, glTF, and a rebuilt viewer.
 from __future__ import annotations
 
 import contextlib
+import base64
 import io
 import json
 import os
@@ -20,7 +21,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from wam import cli as wcli  # noqa: E402
+from wam import compilation as wcompilation  # noqa: E402
 from wam import codex_cli  # noqa: E402
 from wam import color as wcolor
 from wam import edits as wedges  # noqa: E402
@@ -28,6 +29,7 @@ from wam import mesh as wmesh  # noqa: E402
 from wam import parser as wparser  # noqa: E402
 from wam import skeleton as wskel  # noqa: E402
 from wam import viewer_export as wviewer  # noqa: E402
+from wam import texture as wtexture  # noqa: E402
 
 
 SRC = """model editfixture
@@ -141,25 +143,33 @@ class EditedAtlasTests(unittest.TestCase):
         return path
 
     def test_an_edit_layer_keeps_the_texture_atlas(self):
-        report = {}
-        wcli.compile_model(self.source, os.path.join(self.tmp, "plain"), "front",
-                           quiet=True, width=80, height=100, report=report)
-        self.assertTrue(report["artifacts"]["texture"])
+        plain = wcompilation.compile(wcompilation.CompilationRequest(
+            self.source, os.path.join(self.tmp, "plain"), "front", width=80,
+            height=100))
+        self.assertTrue(plain.artifacts.texture)
 
-        edited = {}
-        wcli.compile_model(
-            self.source, os.path.join(self.tmp, "edited"), "front", quiet=True,
-            width=80, height=100, report=edited,
-            edits_path=self._layer_path([
+        edited = wcompilation.compile(wcompilation.CompilationRequest(
+            self.source, os.path.join(self.tmp, "edited"), "front", width=80,
+            height=100, edits_path=self._layer_path([
                 {"type": "paint_faces", "part": "core", "faces": [4, 5],
                  "color": "#d92b2b"},
-            ]))
-        self.assertTrue(edited["artifacts"]["texture"],
+            ])))
+        self.assertTrue(edited.artifacts.texture,
                         "an edit layer must still bake a texture atlas")
-        self.assertTrue(os.path.isfile(edited["artifacts"]["texture"]))
-        with open(edited["artifacts"]["gltf"], encoding="utf-8") as handle:
+        self.assertTrue(os.path.isfile(edited.artifacts.texture))
+        with open(edited.artifacts.gltf, encoding="utf-8") as handle:
             gltf = json.load(handle)
         self.assertIn("images", gltf, "the edited glTF must still carry its image")
+        with open(edited.artifacts.viewer_data, encoding="utf-8") as handle:
+            viewer = json.load(handle)
+        self.assertIn("tex", viewer, "the edited viewer must retain the atlas")
+        self.assertIn("uv", viewer, "the edited viewer must retain atlas UVs")
+        with open(edited.artifacts.texture, "rb") as handle:
+            texture_bytes = handle.read()
+        self.assertEqual(base64.b64decode(viewer["tex"].split(",", 1)[1]),
+                         texture_bytes)
+        self.assertEqual(base64.b64decode(gltf["images"][0]["uri"].split(",", 1)[1]),
+                         texture_bytes)
 
     def test_a_face_repaint_stays_inside_the_faces_it_named(self):
         model = wparser.parse_file(self.source)
@@ -172,7 +182,6 @@ class EditedAtlasTests(unittest.TestCase):
              "color": "#d92b2b"},
         ]))
         V, T, M = mesh.arrays()
-        from wam import texture as wtexture
         atlas, _uv = wtexture.bake_atlas(model, mesh, V, T, M)
         self.assertIsNotNone(atlas)
         flat = atlas.reshape(-1, 3)
@@ -417,13 +426,22 @@ class EditLayerTests(unittest.TestCase):
         model, bones, mesh, order = build_mesh(self.source)
         mesh.part_ranges["arm_l"] = mesh.part_ranges.pop("arm.l")
         mesh.part_ranges["arm_r"] = mesh.part_ranges.pop("arm.r")
-        data = wviewer.export_built(model, bones, order, mesh,
-                                    os.path.join(self.tmp, "hierarchy_viewer.json"))
+        data = wviewer.export_built(
+            model, bones, order, mesh, os.path.join(self.tmp, "hierarchy_viewer.json"),
+            appearance=wtexture.prepare_appearance(model, mesh))
         parts = {part["id"]: part for part in data["parts"]}
         self.assertEqual(parts["arm_l"]["mirror"], "arm_r")
         self.assertEqual(parts["arm_r"]["mirror"], "arm_l")
         self.assertEqual(parts["arm_l"]["bone"], "spine")
         self.assertTrue(all("bone" in part for part in data["parts"]))
+
+    def test_legacy_viewer_export_prepares_its_own_appearance(self):
+        model, bones, mesh, order = build_mesh(self.source)
+        data = wviewer.export_built(
+            model, bones, order, mesh,
+            os.path.join(self.tmp, "legacy_viewer.json"))
+        self.assertEqual(data["name"], model.name)
+        self.assertTrue(data["mats"])
 
     def test_compile_edits_reaches_png_gltf_and_viewer(self):
         layer = self.layer([
@@ -723,7 +741,8 @@ class EditLayerTests(unittest.TestCase):
         # No --edits remains the historical pure-WAM output, including no
         # embedded sidecar record in the viewer data.
         plain = os.path.join(self.tmp, "plain", "fixture")
-        wcli.compile_model(self.source, plain, "front", quiet=True, width=64, height=80)
+        wcompilation.compile(wcompilation.CompilationRequest(
+            self.source, plain, "front", width=64, height=80))
         with open(plain + "_viewer.json", encoding="utf-8") as source:
             self.assertNotIn("editLayer", json.load(source))
 

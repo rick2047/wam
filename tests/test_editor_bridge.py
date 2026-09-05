@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from wam import cli as wcli  # noqa: E402
+from wam import compilation as wcompilation  # noqa: E402
 from wam import editor_bridge as bridge  # noqa: E402
 from wam import edits as wedges  # noqa: E402
 
@@ -52,9 +52,9 @@ class EditorBridgeTests(unittest.TestCase):
         self.source.write_text(SOURCE, encoding="utf-8")
         self.prefix = self.tmp / "renders"
         # This is the ordinary generation a connected save must replace.
-        wcli.compile_model(str(self.source), str(self.prefix), "front,side",
-                           quiet=True, width=64, height=80,
-                           bones_overlay=True, light=(35, 140, .35))
+        wcompilation.compile(wcompilation.CompilationRequest(
+            str(self.source), str(self.prefix), "front,side", width=64,
+            height=80, bones_overlay=True, light=(35, 140, .35)))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -80,8 +80,9 @@ class EditorBridgeTests(unittest.TestCase):
 
         # Two output sets for one source are ambiguous by design.  The caller
         # must name the intended prefix instead of silently replacing both.
-        wcli.compile_model(str(self.source), str(self.tmp / "alternate"), "front",
-                           quiet=True, width=64, height=80)
+        wcompilation.compile(wcompilation.CompilationRequest(
+            str(self.source), str(self.tmp / "alternate"), "front", width=64,
+            height=80))
         with self.assertRaisesRegex(bridge.EditorBridgeError, "multiple render sets"):
             bridge.discover_profile(self.source)
         self.assertEqual(bridge.discover_profile(self.source, "renders").out_prefix,

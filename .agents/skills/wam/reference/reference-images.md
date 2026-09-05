@@ -7,16 +7,15 @@ keep whole-object views, detail crops, and palette evidence separate.
 Prepare all references before writing a bone:
 
 ```
-python3 -m wam.codex_cli references \
+wam-codex references \
   --reference front="refs/front.png" --view front=front \
   --reference rear="refs/rear.png" --view rear=back \
   --reference clasp="refs/clasp detail.png" --kind clasp=detail \
   -o out/references
 ```
 
-(`python` is the checkout's `.venv` interpreter — see the Quick start in
-[README.md](README.md). On Windows use `` ` `` instead of `\` to continue a
-line.)
+(Run this from the model workspace. On Windows use `` ` `` instead of `\` to
+continue a line.)
 
 Read `references.json`, then inspect every image and every crop group. Prefix
 notes with the reference ID (`front:r0c1`, `rear:r1c2`, `clasp:r0c0`) so
@@ -58,7 +57,7 @@ budgeted act. Never let the first turn into the second by momentum.
 - Anything that survives neither is **dropped, out loud, with a reason.**
 
 The test for geometry: *would this change the shape at 32 pixels?* If not, it
-is not geometry. Run `python3 scripts/silhouette.py my.wam` and look — that is
+is not geometry. Run `wam-silhouette my.wam` and look — that is
 what the player sees first, and it is the only channel small parts do not
 reach.
 
@@ -67,7 +66,7 @@ reach.
 Cut the reference up and read the pieces:
 
 ```bash
-python3 scripts/crop.py ref.jpg --grid 3x3 -o out/refcrops
+wam-crop ref.jpg --grid 3x3 -o out/refcrops
 ```
 
 **Open one crop. Write down what it shows. Only then open the next.** The
@@ -127,7 +126,7 @@ record them, put them in the texture if anywhere, and say so.
 ## Build in that order
 
 1. **Skeleton and masses.** Block out the body with a few rings per part.
-2. **Check the silhouette** — `scripts/silhouette.py`, smallest thumbnail
+2. **Check the silhouette** — `wam-silhouette`, smallest thumbnail
    row. Does it read as this creature, or as a generic member of its
    archetype? Fix that now. Nothing added later will fix it.
 3. **Proportions**, against the reference, in crops.
@@ -143,7 +142,7 @@ Go back to the list. For each `[G]` and `[C]` item, cut the matching region
 out of both images side by side:
 
 ```bash
-python3 scripts/crop.py ref.jpg out/mine_sheet.png \
+wam-crop ref.jpg out/mine_sheet.png \
     --box 0.30,0.00,0.70,0.35 --box2 0.05,0.02,0.20,0.30 -o out/cmp_head.png
 ```
 
@@ -170,7 +169,7 @@ wrong in six places while looking right.
 
 ## Related
 
-- `COMMON_MISTAKES_MUST_READ.md` entry 1 — the same discipline for things
+- [Common mistakes](common-mistakes.md), entry 1 — the same discipline for things
   that can be measured rather than enumerated.
 - The skill's calibration list names *detail instead of shape* as a standing
   failure mode. This file is the one most likely to cause it. If you are

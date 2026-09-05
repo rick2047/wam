@@ -50,7 +50,7 @@ the first kind of work substitutes for the second.
 anything:
 
 1. Skeleton, then the masses with a few rings per part. No detail at all.
-2. `python3 scripts/silhouette.py my.wam` and read the **smallest** thumbnail
+2. `wam-silhouette my.wam` and read the **smallest** thumbnail
    row. Shading flatters a shape that does not read; this is the only view
    that removes it.
 3. Say in one sentence what it reads as. If the sentence is "a humanoid" or
@@ -102,7 +102,8 @@ reason to guess — it is a reason to measure.
 
 Its qualitative twin has its own file: details from a reference image are not
 measured, they are **enumerated**, and dropping them is just as invisible.
-See `README_IF_GIVEN_IMAGE.md` whenever the user supplies a picture.
+See the [reference-image guide](reference-images.md) whenever the user supplies
+a picture.
 
 **The rule: before asserting anything about a model, name the measurement
 that settles it.** If you cannot name one, that is the finding — the language
@@ -448,7 +449,8 @@ Split into models when there is an actual reason in front of you:
 - the prop is carried and handed around — a weapon several characters use
 - the piece needs its own `checks` because it ships on its own
 
-Then `SPEC.md` has `set`, `compose` and `graft`, and two things matter:
+Then the [WAM language reference](wam-language.md) has `set`,
+`compose` and `graft`, and two things matter:
 **use conventional bone names** (`pelvis spine chest neck head`, `clavicle
 upperarm forearm hand`, `thigh shin foot`) because that is the contract that
 makes gear interchangeable and the one decision that cannot be fixed later;
@@ -596,8 +598,46 @@ is symmetric?** Only the first is a mirrored pair.
 > authoring trap: `part_dir_on_bone` and `around_origin` each pre-negated the
 > aim on top of the vertex reflection that `_reflect_range` already does, and
 > the two cancelled. It is fixed, the workaround is unnecessary, and
-> `tests/test_mirror.py` holds it fixed. The advice above survives on its own
+> A mirror regression test holds it fixed. The advice above survives on its own
 > merits.
+
+
+## 11. Declaring "attached to nothing" a design decision without a number
+
+**Symptom.** A humanoid compiled with `parts 'arm.l', 'fist.l' attached to
+nothing` for every limb, plus the same warning for a backpack and a coat
+panel. The authoring agent accepted all of them as "hanging gear / swing
+clearance" and shipped. The user opened the renders and saw arms floating off
+the shoulders and a backpack hovering centimetres off the back.
+
+**Real cause.** The warning means the contact sampler found **zero**
+vertex-to-face contact between the part and every other part. Swing clearance
+is a *gap* measurement (a positive, small number); attachment is a *contact*
+measurement. The agent had neither. The sleeve's top ring (w=0.115) never
+reached the clavicle end (x≈0.115), and the pack's front face (z=-0.215+0.11
+=-0.105... measured -0.126 torso back) was a full 0.039 short. A custom check
+then institutionalized the defect: `assert gap(coat_back, torso) in
+0.004..0.06` *required* the coat to hover.
+
+**Numbers that exposed it.** Compiler contact sampler: 0 contact pairs.
+`gap(pack, torso)` = 0.039 (v1), 0.0298 after a first blind nudge, 0.0286
+after a second — each blind nudge moved it less than estimated because the
+slab is flat and the back is curved: the slab center clips while the edges
+still hover, so `passes N into torso` fires together with a positive gap.
+
+**Correct form.** Fix attachment by construction, not nudges: widen the
+sleeve's top ring to overlap the shoulder joint (w=0.15 reaching x≈0.115),
+and set the mount offset so the slab's front plane lands just past the
+torso's deepest back point, accepting the compiler's ≤0.005 graze at the
+strap line. Then write the check against *detachment*, not against contact:
+`assert gap(pack, torso) in 0.000..0.035` — zero means buried, the top of
+the band means floating. Sanity-sweep the band by compiling at the old
+offset: the v1 value (0.039) must fail the band, or the band is worthless.
+
+**What the compiler says.** The `attached to nothing` warning disappears
+once one ring genuinely touches. It does not warn about "mostly attached";
+the sampler is binary, so a positive `gap` check is the guard that keeps the
+fix from regressing.
 
 ## The meta-lesson
 

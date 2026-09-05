@@ -26,8 +26,9 @@ A `.zone` file is landforms and rules — never grids or meshes:
       place stone at=(20,25) yaw=10
       scatter pine count=45 slope<25 scale=0.75..1.25 seed=3
 
-Usage: python3 -m wam.zone models/zone/mulgore.zone
+Usage: wam-zone models/zone/mulgore.zone
 """
+import argparse
 import base64
 import json
 import math
@@ -42,7 +43,8 @@ from . import skeleton as ws
 from . import mesh as wm
 from . import render as wr
 from . import texture as wtex
-from .parser import WamError, _num, _vec, _hex_color, _split_kv
+from .syntax import (WamError, hex_color as _hex_color, number as _num,
+                     split_kv as _split_kv, strip_comment, vector as _vec)
 
 GRID = 220            # heightfield cells along the longer axis
 ATLAS = 4096          # scene atlas; terrain chart on top, props/water below
@@ -61,7 +63,7 @@ def parse_zone(path):
     section = None
     cur_tex = None
     for line_no, raw in enumerate(open(path).read().splitlines(), 1):
-        line = re.split(r"#(?![0-9a-fA-F]{6}\b)", raw, 1)[0].rstrip()
+        line = strip_comment(raw)
         if not line.strip():
             continue
         tokens = line.split()
@@ -940,9 +942,13 @@ def compile_zone(path, out_prefix):
 
 
 def main(argv=None):
-    argv = argv if argv is not None else sys.argv[1:]
-    path = argv[0]
-    out = argv[1] if len(argv) > 1 else os.path.join(
+    parser = argparse.ArgumentParser(description="Compile a .zone scene.")
+    parser.add_argument("input", help="a .zone file")
+    parser.add_argument("-o", "--out", default=None,
+                        help="output prefix (default: out/<zone name>)")
+    args = parser.parse_args(argv)
+    path = args.input
+    out = args.out or os.path.join(
         "out", os.path.splitext(os.path.basename(path))[0])
     try:
         compile_zone(path, out)

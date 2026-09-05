@@ -12,7 +12,7 @@ import json
 import os
 import sys
 
-from . import cli as wcli
+from . import compilation as wcompilation
 from . import parser as wparser
 from . import references as wreferences
 from . import edits as wedges
@@ -88,43 +88,31 @@ def compile_command(argv):
     if out_prefix is None:
         base = os.path.splitext(os.path.basename(args.input))[0]
         out_prefix = os.path.join("out", base)
-    report = {}
     try:
-        model, _, _, warnings = wcli.compile_model(
-            args.input,
-            out_prefix,
-            args.views,
-            anim_name=args.anim,
-            frames=args.frames,
-            bones_overlay=args.bones,
-            do_gltf=not args.no_gltf,
-            quiet=True,
-            width=args.width,
-            height=args.height,
-            anim_views=args.anim_views,
-            do_viewer=not args.no_viewer,
-            light=_light(args.light),
-            report=report,
-            edits_path=args.edits,
-        )
+        result = wcompilation.compile(wcompilation.CompilationRequest(
+            source_path=args.input, out_prefix=out_prefix, views=args.views,
+            anim_name=args.anim, frames=args.frames, bones_overlay=args.bones,
+            do_gltf=not args.no_gltf, width=args.width, height=args.height,
+            anim_views=args.anim_views, do_viewer=not args.no_viewer,
+            light=_light(args.light), edits_path=args.edits))
     except (OSError, ValueError, wparser.WamError,
-            wviews.ViewSpecError, wcli.CompileRequestError) as error:
+            wviews.ViewSpecError, wcompilation.CompileRequestError) as error:
         return _error_payload(error)
 
-    generated = report["artifacts"]
+    generated = result.artifacts.as_dict()
     artifacts = {
         key: ([_absolute(path) for path in value]
               if key == "views" else _absolute(value))
         for key, value in generated.items()
     }
-    strict_failure = bool(args.strict and warnings)
+    strict_failure = bool(args.strict and result.diagnostics.warnings)
     payload = {
         "ok": not strict_failure,
         "strictFailure": strict_failure,
-        "model": model.name,
+        "model": result.model_name,
         "diagnostics": {
-            "warnings": list(warnings),
-            "infos": list(report.get("infos", [])),
+            "warnings": list(result.diagnostics.warnings),
+            "infos": list(result.diagnostics.infos),
         },
         "artifacts": artifacts,
     }

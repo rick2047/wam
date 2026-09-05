@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression coverage for strict multi-view output and its sidecar manifest."""
 import json
+from dataclasses import FrozenInstanceError
 from contextlib import redirect_stdout
 from io import StringIO
 import os
@@ -16,6 +17,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from wam import cli as wcli  # noqa: E402
+from wam import compilation as wcompilation  # noqa: E402
 from wam import codex_cli  # noqa: E402
 from wam import render as wrender  # noqa: E402
 from wam import views as wviews  # noqa: E402
@@ -82,9 +84,12 @@ class MultiViewTests(unittest.TestCase):
 
     def test_compile_writes_each_panel_and_deterministic_manifest(self):
         prefix = os.path.join(self.tmp, "first", "model")
-        wcli.compile_model(
-            self.source, prefix, "front,side,back,high:25:35",
-            do_gltf=False, do_viewer=False, quiet=True, width=96, height=120)
+        result = wcompilation.compile(wcompilation.CompilationRequest(
+            self.source, prefix, "front,side,back,high:25:35", do_gltf=False,
+            do_viewer=False, width=96, height=120))
+        self.assertEqual(result.artifacts.sheet, prefix + "_sheet.png")
+        with self.assertRaises(FrozenInstanceError):
+            result.diagnostics.warnings = ()
 
         manifest_path = prefix + "_views.json"
         with open(manifest_path, encoding="utf-8") as source:
@@ -105,15 +110,27 @@ class MultiViewTests(unittest.TestCase):
         # Determinism is part of the agent contract: a hash change must mean
         # the source, view, renderer, or dimensions actually changed.
         second = os.path.join(self.tmp, "second", "model")
-        wcli.compile_model(
-            self.source, second, "front,side,back,high:25:35",
-            do_gltf=False, do_viewer=False, quiet=True, width=96, height=120)
+        wcompilation.compile(wcompilation.CompilationRequest(
+            self.source, second, "front,side,back,high:25:35", do_gltf=False,
+            do_viewer=False, width=96, height=120))
         with open(second + "_views.json", encoding="utf-8") as source:
             manifest2 = json.load(source)
         self.assertEqual(
             [entry["sha256"] for entry in manifest["views"]],
             [entry["sha256"] for entry in manifest2["views"]],
         )
+
+    def test_legacy_compile_model_keeps_its_return_and_report_contract(self):
+        prefix = os.path.join(self.tmp, "legacy", "model")
+        report = {}
+        model, bones, mesh, warnings = wcli.compile_model(
+            self.source, prefix, ["front"], do_gltf=False, do_viewer=False,
+            width=96, height=120, quiet=True, report=report)
+        self.assertEqual(model.name, "multiviewtest")
+        self.assertTrue(bones)
+        self.assertTrue(len(mesh.verts))
+        self.assertEqual(warnings, report["warnings"])
+        self.assertEqual(report["artifacts"]["sheet"], prefix + "_sheet.png")
 
     def test_codex_cli_never_reports_stale_optional_artifacts(self):
         prefix = os.path.join(self.tmp, "reused", "model")

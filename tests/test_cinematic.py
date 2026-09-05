@@ -270,7 +270,7 @@ except WamError as e:
           str(e))
 
 # ---- names Python happens to reserve ----------------------------------------
-# `crown.break` is the canonical marker example in CINEMATIC_SPEC.md, and it
+# `crown.break` is the canonical marker example in .agents/skills/wam/reference/cinematic.md, and it
 # crashed the evaluator: the check grammar rides on ast.parse and `.break` is a
 # syntax error. Aiming at one was always fine, so the fixture that declared a
 # `break` marker never caught it — only putting it inside a check does.
