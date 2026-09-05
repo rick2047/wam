@@ -1,10 +1,10 @@
 # `cinematic` — staging, cameras, and shot lint
 
 ```bash
-uv run python -m wam.cinematic film.cine                 # -> out/<name>/<shot>/0000.png …
-uv run python -m wam.cinematic film.cine --shot gate     # re-render one shot
-uv run python -m wam.cinematic film.cine --force         # redo shots that are already done
-uv run python -m wam.cinematic film.cine -o /tmp/take3   # somewhere else
+wam-cinematic film.cine                 # -> out/<name>/<shot>/0000.png …
+wam-cinematic film.cine --shot gate     # re-render one shot
+wam-cinematic film.cine --force         # redo shots that are already done
+wam-cinematic film.cine -o /tmp/take3   # somewhere else
 ```
 
 A `.cine` is to a camera what a `.wam` is to a mesh. The founding rule is the
@@ -77,7 +77,7 @@ changed.
 Stages a compiled zone: its terrain, props, sky, fog and heightfield. The
 `.cine` names the `.zone` **source**; the compiler finds the build product
 (`<stem>_scene.npz`) next to it or under `out/`. Compile the zone first with
-`uv run python -m wam.zone myzone.zone`.
+`wam-zone myzone.zone`.
 
 The scene dump is versioned (`SCENE_SCHEMA`). A zone built by an older compiler
 is an error telling you to rebuild it, not a silently wrong render.
@@ -456,11 +456,3 @@ are post, they compose fine with ffmpeg, and they would drag half a DAW into a
 mesh compiler. No path tracing, no shadow maps, no depth of field. The
 renderer's flat honesty is the aesthetic; what film work needs is staging,
 cameras and lint, not prettier pixels.
-
-## Tests
-
-```bash
-uv run python tests/test_cinematic.py         # staging, cameras, every lint detector
-uv run python tests/test_acceptance_cine.py   # the full acceptance file, over a real zone
-uv run python tests/test_near_plane.py        # clipping
-```

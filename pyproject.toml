@@ -22,8 +22,14 @@ dependencies = [
 
 [project.scripts]
 wam = "wam.cli:main"
+wam-cinematic = "wam.cinematic:main"
 wam-codex = "wam.codex_cli:main"
+wam-crop = "scripts.crop:main"
+wam-editor = "wam.editor_bridge:main"
+wam-modelset = "wam.modelset:main"
 wam-references = "wam.references:main"
+wam-silhouette = "scripts.silhouette:main"
+wam-zone = "wam.zone:main"
 
 [tool.setuptools.packages.find]
 include = ["wam*", "scripts*", "viewer*"]

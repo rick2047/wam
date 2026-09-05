@@ -2,7 +2,7 @@
 """Parser for the WAM (WoW-ish Art Model) language.
 
 Line-oriented format. Sections: model, palette, skeleton, parts, animations.
-See skills/wam/reference/wam-language.md for the full grammar.
+See .agents/skills/wam/reference/wam-language.md for the full grammar.
 """
 import math
 import re

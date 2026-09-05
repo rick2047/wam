@@ -31,7 +31,7 @@ the manifest; hand over the HTML viewer after review.
 
 ## Agents
 
-Agent users should load the canonical [WAM authoring workflow](skills/wam/SKILL.md).
+Agent users should load the canonical [WAM authoring workflow](.agents/skills/wam/SKILL.md).
 
 ## Project
 

@@ -11,10 +11,10 @@ humanoid, indistinguishable from any other biped, while the scorpion is
 identifiable at once from its raised tail and claws. Neither fact is visible
 in the shaded sheet.
 
-    python3 scripts/silhouette.py my.wam                  # sheet + thumb strip
-    python3 scripts/silhouette.py my.wam --thumbs 24,32,48,64
-    python3 scripts/silhouette.py my.wam --views front,side
-    python3 scripts/silhouette.py my.wam --anim walk --frames 6
+    wam-silhouette my.wam                  # sheet + thumb strip
+    wam-silhouette my.wam --thumbs 24,32,48,64
+    wam-silhouette my.wam --views front,side
+    wam-silhouette my.wam --anim walk --frames 6
 
 The thumbnail row is the part that matters and the part that gets skipped. A
 silhouette at full panel size flatters everything; the same silhouette at 32px
@@ -86,7 +86,7 @@ def upscale(img, factor):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="silhouette")
+    ap = argparse.ArgumentParser(prog="wam-silhouette")
     ap.add_argument("input")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("--views", default="front,threequarter,side,back")

@@ -50,7 +50,7 @@ the first kind of work substitutes for the second.
 anything:
 
 1. Skeleton, then the masses with a few rings per part. No detail at all.
-2. `uv run python scripts/silhouette.py my.wam` and read the **smallest** thumbnail
+2. `wam-silhouette my.wam` and read the **smallest** thumbnail
    row. Shading flatters a shape that does not read; this is the only view
    that removes it.
 3. Say in one sentence what it reads as. If the sentence is "a humanoid" or
@@ -598,7 +598,7 @@ is symmetric?** Only the first is a mirrored pair.
 > authoring trap: `part_dir_on_bone` and `around_origin` each pre-negated the
 > aim on top of the vertex reflection that `_reflect_range` already does, and
 > the two cancelled. It is fixed, the workaround is unnecessary, and
-> `tests/test_mirror.py` holds it fixed. The advice above survives on its own
+> A mirror regression test holds it fixed. The advice above survives on its own
 > merits.
 
 

@@ -14,7 +14,7 @@ fingerprinted `.wamedit.json` layer instead of rewriting the `.wam`.
 3. Recompile the exported layer explicitly:
 
    ```bash
-   uv run wam-codex compile model.wam --edits out/model.wamedit.json
+   wam-codex compile model.wam --edits out/model.wamedit.json
    ```
 
 4. Read the returned JSON and the new `_views.json`, then inspect every listed
@@ -30,12 +30,16 @@ fingerprinted `.wamedit.json` layer instead of rewriting the `.wam`.
   face indexes or bypass a stale-layer error.
 - Mirror X recognises `.l/.r`, `_l/_r`, and `.mirror` pairs; an explicit target
   is available for intentionally asymmetric geometry or colour.
-- The connected editor bridge can save a layer beside its source and rebuild
-  the matching viewer, glTF, PNGs, sheet, and manifests. Start it with:
+- The connected editor bridge manages an output prefix beside its source. For a
+  connected edit session, compile the viewer there, then start the bridge:
 
-  ```bash
-  uv run python -m wam.editor_bridge path/to/model.wam
-  ```
+   ```bash
+   wam-codex compile model.wam -o model
+   wam-editor model.wam
+   ```
+
+  It saves the layer beside the source and rebuilds that viewer, glTF, PNGs,
+  sheet, and manifests.
 
 ## Appearance and output
 

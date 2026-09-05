@@ -1174,7 +1174,7 @@ def _eval_node(node, scalars, funcs):
         if not isinstance(node.func, ast.Name) or node.func.id not in funcs:
             name = getattr(node.func, "id", "?")
             raise CheckError("unknown function %r — see the checks section of "
-                             "skills/wam/reference/wam-language.md for the vocabulary" % name)
+                             ".agents/skills/wam/reference/wam-language.md for the vocabulary" % name)
         args = [_eval_node(a, scalars, funcs) for a in node.args]
         try:
             return funcs[node.func.id](*args)

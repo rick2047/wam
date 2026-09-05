@@ -1,7 +1,7 @@
 """Human-oriented adapter for the WAM compilation module.
 
 Usage:
-  uv run wam model.wam -o out/name [--views front,threequarter,side,...]
+  wam model.wam -o out/name [--views front,threequarter,side,...]
                      [--anim walk --frames 6] [--anim-views side,front]
                      [--bones] [--no-gltf] [--width 480 --height 600]
 """

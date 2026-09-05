@@ -7,10 +7,10 @@ matching regions out of both and puts them side by side at the same height,
 so the comparison happens at a scale where the difference is visible.
 
     # tile an image into a labelled grid, to pick regions to look at
-    python3 scripts/crop.py ref.jpg --grid 3x3 -o out/crops
+    wam-crop ref.jpg --grid 3x3 -o out/crops
 
     # one region from each image, side by side, upscaled
-    python3 scripts/crop.py ref.jpg out/model_sheet.png \\
+    wam-crop ref.jpg out/model_sheet.png \\
         --box 0.30,0.00,0.70,0.35 --box2 0.05,0.02,0.20,0.30 -o out/cmp_head.png
 
 Boxes are normalized (x0,y0,x1,y1 in 0..1) so they do not depend on either
@@ -75,7 +75,7 @@ def compare(paths, boxes, height, pad, out_path):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="crop")
+    ap = argparse.ArgumentParser(prog="wam-crop")
     ap.add_argument("images", nargs="+", help="reference first, render second")
     ap.add_argument("--grid", default=None, help="tile one image, e.g. 3x3")
     ap.add_argument("--box", default=None, help="x0,y0,x1,y1 in 0..1")

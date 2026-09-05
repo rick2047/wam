@@ -1,7 +1,7 @@
 """Serve one WAM viewer with a safe, local save-and-rebuild bridge.
 
 The standalone viewer intentionally cannot write arbitrary files.  This module
-is the opt-in boundary used by ``Launch-Latest-Version.cmd edit``: it accepts
+is the opt-in boundary used by ``wam-editor``: it accepts
 only a fingerprinted layer for one WAM source, rebuilds in staging, and then
 promotes the layer and generated artifacts together.
 """

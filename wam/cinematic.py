@@ -1,4 +1,4 @@
-"""Cameras, staging and shot lint: `uv run python -m wam.cinematic film.cine`.
+"""Cameras, staging and shot lint: `wam-cinematic film.cine`.
 
 The founding rule applies here exactly as it does to a model. The author makes
 discrete, named, relative decisions — where a camera starts and ends, what it
@@ -501,7 +501,7 @@ class Scene:
                  os.path.splitext(path)[0] + "_scene.npz"]
         npz = next((p for p in tried if os.path.exists(p)), None)
         if npz is None:
-            raise WamError("no compiled zone for %s — run `uv run python -m wam.zone "
+            raise WamError("no compiled zone for %s — run `wam-zone "
                            "%s` first (looked in %s)"
                            % (path, path, ", ".join(tried)), 0, "")
         d = np.load(npz)
@@ -1998,7 +1998,7 @@ def _read_png(path):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog="wam.cinematic",
+    ap = argparse.ArgumentParser(prog="wam-cinematic",
                                  description="Render a .cine to frames.")
     ap.add_argument("input")
     ap.add_argument("-o", "--out")

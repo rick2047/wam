@@ -1338,7 +1338,7 @@ def compile_set(path, quiet=False, out_dir=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="wam.modelset")
+    ap = argparse.ArgumentParser(prog="wam-modelset")
     ap.add_argument("input", help="a .wamset file")
     ap.add_argument("-o", "--out", default=None,
                     help="directory to render/export compositions into")
